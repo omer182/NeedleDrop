@@ -410,6 +410,9 @@
   @media (min-width: 900px) {
     body:not(.tv) { --cv: 118px; --chip: 60px; }
     body:not(.tv) main { max-width: 1440px; padding: 22px 40px 120px; }
+    /* the start menu and join form stay a phone-width column, centred */
+    body:not(.tv) main:has(#join:not(.hidden)) { max-width: 520px; padding: 14px 16px; }
+    body:not(.tv) #menu .btn, body:not(.tv) #form .btn { display: block; }
     body:not(.tv) main:has(#game:not(.hidden)) { height: 100dvh; padding-bottom: 104px; display: flex; flex-direction: column; }
     body:not(.tv) #game:not(.hidden) { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 30%) 1fr; grid-template-rows: auto 1fr; column-gap: 56px; }
     body:not(.tv) #game > .top, body:not(.tv) #game > .players { grid-column: 1 / -1; }
