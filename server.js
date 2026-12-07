@@ -334,6 +334,8 @@ wss.on('connection', ws => {
       if (m.index != null) {
         const i = m.index | 0;
         if (!me.tokens || i < 0 || i > n || i === room.guess) return;
+        // one stealer per gap: a second one there could never win the card, they'd just lose a steal
+        if (room.steals.some(s => s.index === i)) return err('Someone already stole that spot. Pick another gap');
         me.tokens--;
         room.steals.push({ player: me, index: i });
       }

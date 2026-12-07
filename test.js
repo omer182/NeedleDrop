@@ -186,6 +186,27 @@ try {
   assert.equal((await t2.until(m => m.phase === 'guess')).turn, 1, 'next round starts by itself after the summary');
   t1.send({ t: 'leave' });
 
+  // two stealers can't take the same gap: the second would only lose a steal
+  const d1 = player(), d2 = player(), d3 = player();
+  await Promise.all([d1.open, d2.open, d3.open]);
+  d1.send({ t: 'join', name: 'D1', id: 'd1' });
+  const { code: dc } = await d1.until(m => m.phase === 'lobby');
+  d2.send({ t: 'join', name: 'D2', room: dc, id: 'd2' });
+  d3.send({ t: 'join', name: 'D3', room: dc, id: 'd3' });
+  await d1.until(m => m.players.length === 3);
+  d1.send({ t: 'start' });
+  await d1.until(m => m.phase === 'guess');
+  d1.send({ t: 'place', index: 0 });
+  await d2.until(m => m.phase === 'steal');
+  d2.send({ t: 'steal', index: 1 });
+  await d3.until(m => m.steals?.length === 1);
+  d3.send({ t: 'steal', index: 1 });
+  assert.match((await d3.until(m => m.error)).error, /already stole that spot/);
+  d3.send({ t: 'steal', index: null }); // passing still works and ends the window
+  const dr = await d1.until(m => m.phase === 'reveal');
+  assert.equal(dr.players[2].tokens, 3, 'the refused steal cost nothing');
+  d1.send({ t: 'leave' });
+
   const qr = await fetch(`http://localhost:${PORT}/qr?u=${encodeURIComponent('https://x.test/?room=ABCD')}`);
   assert.match(await qr.text(), /^<svg/);
 

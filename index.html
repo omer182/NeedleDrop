@@ -267,7 +267,13 @@
     font-size: 13px; line-height: 1.45; color: var(--dim); }
   .howto li b { color: var(--ink); }
   .howto li .ic { flex: none; height: 22px; width: 22px; margin-top: 1px; }
-  body.tv .howto { max-width: 560px; } body.tv .howto li { font-size: 16px; }
+  /* TV lobby: the players dance along the bottom, so the right column is rules + a compact 2x2 how to play,
+     short enough to stay clear of them (no empty Players list, no second "scan the code" line) */
+  body.tv .lobby-players > .kicker:first-child, body.tv #roster, body.tv #hostWait, body.tv .lobby-players > .reacts { display: none; }
+  body.tv .lobby-players > .kicker { margin-top: 0; }
+  body.tv .settings { gap: 6px; } body.tv .settings div { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
+  body.tv .howto ol { grid-template-columns: 1fr 1fr; }
+  body.tv .howto li { font-size: 14px; padding: 10px 12px; }
   .settings div { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); min-height: 52px; }
   .settings span { flex: 1; font-weight: 600; }
   .settings b { min-width: 48px; text-align: center; font: 800 18px var(--display); }
@@ -295,7 +301,7 @@
   .dancers::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6vh; opacity: .5; animation: floor 1s steps(2) infinite;
     background: repeating-linear-gradient(90deg, rgba(255,79,139,.45) 0 6vw, rgba(124,92,255,.45) 6vw 12vw); }
   @keyframes floor { to { background-position: 6vw 0; } }
-  .dancers img { position: relative; height: 21vh; aspect-ratio: 32 / 49; image-rendering: pixelated; transform-origin: 50% 100%; animation: var(--dance) var(--speed) steps(2) infinite alternate; }
+  .dancers img { position: relative; height: 19vh; aspect-ratio: 32 / 49; image-rendering: pixelated; transform-origin: 50% 100%; animation: var(--dance) var(--speed) steps(2) infinite alternate; }
   @keyframes hop { to { translate: 0 -3vh; } }
   @keyframes sway { from { rotate: -10deg; } to { rotate: 10deg; } }
   @keyframes slide { from { translate: -2vw 0; } to { translate: 2vw 0; } }
@@ -470,7 +476,8 @@
     body:not(.tv) .stage { --d: min(22vw, 300px); align-self: start; padding-top: 10px; }
     body:not(.tv) .year { font-size: 60px; } body:not(.tv) .np-title { font-size: 24px; } body:not(.tv) .np-artist { font-size: 17px; }
     body:not(.tv) .status { font-size: 17px; }
-    body:not(.tv) .board { min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-right: 8px; }
+    body:not(.tv) .board { min-height: 0; overflow-y: auto; scrollbar-width: none; }
+    body:not(.tv) .board::-webkit-scrollbar { display: none; }
     body:not(.tv) .tl { margin: 0; padding: 34px 6px 18px; }
     body:not(.tv) .tcard .t { font-size: 14px; margin-top: 20px; } body:not(.tv) .tcard .a { font-size: 12px; }
     body:not(.tv) .yr { font-size: 16px; }
@@ -836,7 +843,7 @@
   let tvMode = false; // this screen is the room's TV: watches and plays the music, isn't a player
   const WATCHER = { name: '', cards: [], tokens: 0, acted: true }; // stands in for 'me' on the TV
   const fitTV = () => {
-    document.body.style.setProperty('--z', Math.max(1, Math.min(innerWidth / 1280, innerHeight / 760)).toFixed(2));
+    document.body.style.setProperty('--z', Math.max(.8, Math.min(innerWidth / 1280, innerHeight / 760)).toFixed(2)); // small screens shrink a little so the lobby clears the dancers
     document.body.style.setProperty('--zd', Math.max(1, Math.min(innerWidth / 1440, innerHeight / 860)).toFixed(2)); // desktop game view
   };
   addEventListener('resize', fitTV);
@@ -1106,6 +1113,8 @@
     const { phase, players, you, turn, current, result, win, code } = state;
     const entered = phase !== prev.phase || turn !== prev.turn; // a new step started: run effects once
     if (entered) pick = null;
+    // someone else just stole the gap you had picked: it's not yours to take anymore
+    if (pick !== null && phase === 'steal' && state.steals.some(s => s.index === pick)) pick = null;
     for (const s of ['join', 'lobby', 'game']) $(s).classList.toggle('hidden', s !== (phase === 'lobby' ? 'lobby' : 'game'));
 
     const isHost = you === 0, host = players[0]?.name; // server treats the first player as host
@@ -1233,8 +1242,8 @@
     const { win, tokens, place, steal } = state.settings;
     return `<p class="kicker">How to play</p><ol>
       <li>${icon('note')}<span><b>A song plays</b> for everyone. Guess what year it's from.</span></li>
-      <li>${icon('vinyl')}<span><b>On your turn</b>, drop it into your timeline: before, between or after your years. You have ${place}s.</span></li>
-      ${tokens ? `<li>${icon('mask')}<span><b>Think they're wrong?</b> Steal: bet on another gap within ${steal}s. If they're wrong and you're right, the card is yours. You get ${tokens} steal${tokens > 1 ? 's' : ''}, so pass when you're not sure.</span></li>` : ''}
+      <li>${icon('vinyl')}<span><b>On your turn</b>, drop it into your timeline, before, between or after your years. ${place}s to decide.</span></li>
+      ${tokens ? `<li>${icon('mask')}<span><b>Think they're wrong?</b> Steal another gap within ${steal}s. Right gap, and the card is yours. ${tokens} steal${tokens > 1 ? 's' : ''} each, so pass when unsure.</span></li>` : ''}
       <li>${icon('trophy')}<span><b>First to ${win} cards</b> wins.</span></li></ol>`;
   };
   const settingsHtml = edit => `<div class="settings"><div><span>Songs</span>${edit
