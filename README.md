@@ -165,7 +165,7 @@ Rooms live in memory, so restarting the server ends any games in progress. Rooms
 Two lists, picked in the lobby (**Mix** deals from both):
 
 - [`songs.json`](songs.json): about 1,000 international hits from 1957 to 2025, mostly the top 15 of each year's Billboard Year-End Hot 100. Each one is `["Artist", "Title", Year, iTunesTrackId]`, pinned to the original track; a few older entries have no track id and are found by searching for the artist and title.
-- [`songs-he.json`](songs-he.json): famous Israeli songs, each one `["אמן", "שם השיר", Year, iTunesTrackId]` (plus `"US"` when the track is only in the US store). The Israeli store returns artist names in English and often ranks a later compilation first, so each song is pinned to the original recording's track id and fetched with the iTunes Lookup API.
+- [`songs-he.json`](songs-he.json): 100 famous Israeli songs (many from the annual Hebrew hit parade), each one `["אמן", "שם השיר", Year, iTunesTrackId]` (plus `"US"` when the track is only in the US store). The Israeli store returns artist names in English and often ranks a later compilation first, so each song is pinned to the original recording's track id and fetched with the iTunes Lookup API.
 
 To add an Israeli song: search `https://itunes.apple.com/search?country=IL&entity=song&term=<artist> <title>`, pick the original studio recording (its `releaseDate` year should match the real release), and add its `trackId`.
 
