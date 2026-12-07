@@ -226,7 +226,7 @@
   body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; }
 
   /* players list: one row each = who · timeline · score */
-  .row { border-radius: 14px; padding-left: 6px; padding-right: 6px; transition: background .3s; }
+  .row { border-radius: 14px; padding-left: 8px; padding-right: 12px; transition: background .3s; }
   .row.turn { background: hsl(var(--h) 60% 50% / .14); box-shadow: inset 0 0 0 1px hsl(var(--h) 90% 65% / .7); border-top-color: transparent; }
   .row.turn + .row { border-top-color: transparent; }
   .row.off { opacity: .45; }
@@ -406,7 +406,7 @@
     body:not(.tv) .tcard .t { margin-top: 15px; font-size: 11px; }
     body:not(.tv) .everyone { flex: 1; min-height: 70px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
     body:not(.tv) .everyone .kicker { margin: 8px 0 2px; position: sticky; top: 0; background: var(--bg); padding: 4px 0; z-index: 1; }
-    body:not(.tv) .row { padding: 6px 0; }
+    body:not(.tv) .row { padding-top: 6px; padding-bottom: 6px; }
     body:not(.tv) .row .who { width: 56px; font-size: 11px; }
     body:not(.tv) .row .who .av { width: 28px; height: 28px; }
     body:not(.tv) .actions { padding-top: 14px; }
@@ -440,7 +440,7 @@
     body:not(.tv) .yr { font-size: 16px; }
     body:not(.tv) .slot { width: 44px; } body:not(.tv) .slot.pickable { width: 64px; } body:not(.tv) .rng { font-size: 10px; } body:not(.tv) .rng b { font-size: 14px; }
     body:not(.tv) .tl-head .kicker { font-size: 13px; }
-    body:not(.tv) .row { padding: 12px 0; gap: 16px; } body:not(.tv) .row .who { width: 84px; font-size: 14px; } body:not(.tv) .score b { font-size: 24px; } body:not(.tv) .score span { font-size: 14px; } body:not(.tv) .row .who .av { width: 44px; height: 44px; }
+    body:not(.tv) .row { padding-top: 12px; padding-bottom: 12px; gap: 16px; } body:not(.tv) .row .who { width: 84px; font-size: 14px; } body:not(.tv) .score b { font-size: 24px; } body:not(.tv) .score span { font-size: 14px; } body:not(.tv) .row .who .av { width: 44px; height: 44px; }
     body:not(.tv) .chip b { font-size: 12px; }
     body:not(.tv) .actions { padding-bottom: 22px; }
     body:not(.tv) .actions .btn { max-width: 360px; }
