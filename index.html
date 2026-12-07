@@ -207,6 +207,10 @@
   .chip i { display: block; width: 46px; height: 46px; border-radius: 8px; background: #221d33 center / cover; box-shadow: 0 0 0 1px var(--line); }
   .chip b { font: 800 10px var(--display); color: var(--dim); }
 
+  /* mouse drag-scrolling of timelines */
+  @media (pointer: fine) { .tl, .strip { cursor: grab; } }
+  body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; }
+
   /* players list: one row each = who · timeline · score */
   .row { border-radius: 14px; padding-left: 6px; padding-right: 6px; transition: background .3s; }
   .row.turn { background: hsl(var(--h) 60% 50% / .14); box-shadow: inset 0 0 0 1px hsl(var(--h) 90% 65% / .7); border-top-color: transparent; }
@@ -1372,6 +1376,29 @@
     render();
     document.querySelector('button.tcard.ghost')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   };
+  // mouse: drag a timeline sideways like on a phone, and the wheel scrolls it sideways too.
+  // A drag doesn't count as a click, so it never picks a gap by accident.
+  let dragScroll = null, dragged = false;
+  addEventListener('pointerdown', e => {
+    const el = e.pointerType === 'mouse' && e.button === 0 && e.target.closest('.tl, .strip');
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    dragScroll = { el, x: e.clientX, left: el.scrollLeft };
+    dragged = false;
+  });
+  addEventListener('pointermove', e => {
+    if (!dragScroll) return;
+    const dx = e.clientX - dragScroll.x;
+    if (Math.abs(dx) > 5) { dragged = true; document.body.classList.add('dragging'); }
+    if (dragged) dragScroll.el.scrollLeft = dragScroll.left - dx;
+  });
+  addEventListener('pointerup', () => { dragScroll = null; document.body.classList.remove('dragging'); });
+  addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
+  addEventListener('wheel', e => {
+    const el = e.target.closest('.tl, .strip');
+    if (!el || el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    el.scrollLeft += e.deltaY;
+    e.preventDefault();
+  }, { passive: false });
   setInterval(() => state?.phase === 'steal' && ($('status').innerHTML = statusText()), 500);
   connect();
 </script>
