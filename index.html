@@ -270,7 +270,9 @@
   /* TV lobby: the players dance along the bottom, so the right column is rules + a compact 2x2 how to play,
      short enough to stay clear of them (no empty Players list, no second "scan the code" line) */
   body.tv .lobby-players > .kicker:first-child, body.tv #roster, body.tv #hostWait, body.tv .lobby-players > .reacts { display: none; }
-  body.tv .lobby-players > .kicker { margin-top: 0; }
+  body.tv .lobby-players { display: flex; flex-direction: column; }
+  body.tv .lobby-players > .howto { order: -1; margin: 0 0 6px; } /* how to play first, rules below */
+  body.tv .lobby-players > .kicker { margin-top: 14px; } body.tv .howto .kicker { margin-top: 0; }
   body.tv .settings { gap: 6px; } body.tv .settings div { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
   body.tv .howto ol { grid-template-columns: 1fr 1fr; }
   body.tv .howto li { font-size: 14px; padding: 10px 12px; }
@@ -305,7 +307,8 @@
   @keyframes hop { to { translate: 0 -3vh; } }
   @keyframes sway { from { rotate: -10deg; } to { rotate: 10deg; } }
   @keyframes slide { from { translate: -2vw 0; } to { translate: 2vw 0; } }
-  @keyframes flip { from { scale: 1 1; } to { scale: -1 1; } }
+  /* flip snaps between facing left and right: a smooth or stepped flip passes through scale 0, where the dancer vanishes */
+  @keyframes flip { 0% { scale: 1 1; animation-timing-function: step-end; } 50% { scale: -1 1; animation-timing-function: step-end; } 100% { scale: 1 1; } }
   @keyframes squash { from { scale: 1.12 .88; } to { scale: .94 1.08; } }
   body.tv main:has(#lobby:not(.hidden)) { padding-bottom: 26vh; }
 
