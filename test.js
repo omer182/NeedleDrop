@@ -121,7 +121,7 @@ try {
   assert.match((await yy.until(m => m.error)).error, /Only the host/);
   x.send({ t: 'settings', tokens: 5, steal: 99, win: 'lots' });
   const set = await yy.until(m => m.settings?.tokens === 5);
-  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60, place: 20, music: 'mix' }, 'clamped, junk ignored');
+  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60, place: 30, music: 'mix' }, 'clamped, junk ignored');
   x.send({ settings: 1, t: 'settings', music: 'k-pop' });
   x.send({ t: 'settings', music: 'he' }); // Israeli songs only
   assert.equal((await yy.until(m => m.settings?.music !== 'mix')).settings.music, 'he', 'song pool setting, junk ignored');
@@ -172,7 +172,7 @@ try {
   t2.send({ t: 'join', name: 'Quick', room: tc, id: 'quick' });
   await t1.until(m => m.players.length === 2);
   t1.send({ t: 'settings', place: 1 }); // clamped to the 10s minimum
-  assert.equal((await t1.until(m => m.settings.place !== 20)).settings.place, 10);
+  assert.equal((await t1.until(m => m.settings.place !== 30)).settings.place, 10);
   t1.send({ t: 'start' });
   const tg = await t1.until(m => m.phase === 'guess');
   assert.ok(tg.placeLeft > 8000 && tg.placeLeft <= 10000, 'place countdown sent');

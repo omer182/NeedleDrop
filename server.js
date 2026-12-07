@@ -8,8 +8,8 @@ import QRCode from 'qrcode';
 const RULES = {
   win: { def: +process.env.WIN || 10, min: 3, max: 20 }, // cards on your timeline to win (tests use WIN=1)
   tokens: { def: 3, min: 0, max: 10 }, // steals per player per game; 0 = no stealing
-  steal: { def: 10, min: 5, max: 60 }, // seconds the others get to steal after a placement
-  place: { def: 20, min: 10, max: 60 }, // seconds the active player gets to lock in a spot
+  steal: { def: 15, min: 5, max: 60 }, // seconds the others get to steal after a placement
+  place: { def: 30, min: 10, max: 60 }, // seconds the active player gets to lock in a spot (30 = one song preview)
 };
 // which songs to deal: international hits, Israeli hits, or both shuffled together
 const MUSIC = ['mix', 'intl', 'he'];
