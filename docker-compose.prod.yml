@@ -1,0 +1,23 @@
+# Portainer: add this service to the `sites` stack on the homeserver.
+# Traefik routes needledrop.omersher.com to it; the sso.* labels make Terraform create the DNS record (hs plan / hs sync).
+services:
+  needledrop:
+    image: ghcr.io/omer182/needledrop:latest
+    container_name: needledrop
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Jerusalem
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: sites
+      traefik.http.routers.needledrop.rule: Host(`needledrop.omersher.com`)
+      traefik.http.routers.needledrop.entrypoints: web
+      traefik.http.routers.needledrop.service: needledrop
+      traefik.http.services.needledrop.loadbalancer.server.port: "3000"
+      sso.host: needledrop.omersher.com
+      sso.access: public # party guests join from their own phones, no login
+    networks: [sites]
+
+networks:
+  sites:
+    external: true

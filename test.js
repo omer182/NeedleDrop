@@ -1,0 +1,165 @@
+// Smoke test: two players join, start, first player places a song, the other tries to steal, turn passes on.
+import { spawn } from 'node:child_process';
+import assert from 'node:assert';
+
+const PORT = 3999;
+const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT }, stdio: 'ignore' });
+await new Promise(r => setTimeout(r, 500));
+
+function player() { return player2(PORT); }
+function player2(port) {
+  const ws = new WebSocket(`ws://localhost:${port}`);
+  const waiters = [];
+  ws.onmessage = e => { const m = JSON.parse(e.data); waiters.forEach(w => w(m)); };
+  const until = pred => new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error(`timed out waiting for ${pred}`)), 20000); // a hang names the step instead of freezing
+    waiters.push(function w(m) { if (pred(m)) { clearTimeout(t); waiters.splice(waiters.indexOf(w), 1); res(m); } });
+  });
+  const send = m => ws.send(JSON.stringify(m));
+  return { ws, until, send, open: new Promise(r => (ws.onopen = r)) };
+}
+
+try {
+  const a = player(), b = player();
+  await Promise.all([a.open, b.open]);
+
+  a.send({ t: 'join', name: 'Ann' });
+  const { code } = await a.until(m => m.phase === 'lobby');
+  a.send({ t: 'start' }); // alone: refused
+  assert.match((await a.until(m => m.error)).error, /at least 2 players/);
+  b.send({ t: 'join', name: 'Ben', room: code });
+  await a.until(m => m.players.length === 2);
+  b.send({ t: 'start' }); // only the host (Ann, first in) may start
+  assert.match((await b.until(m => m.error)).error, /Only the host/);
+
+  // someone else can't take a seat that's in use
+  const c = player();
+  await c.open;
+  c.send({ t: 'join', name: 'Ann', room: code, id: 'other-phone' });
+  assert.match((await c.until(m => m.error)).error, /already in this room/);
+
+  a.send({ t: 'start' });
+  const g = await a.until(m => m.phase === 'guess');
+  assert.equal(g.turn, 0);
+  assert.ok(g.current.preview.startsWith('https://'), 'has a preview');
+  assert.equal(g.current.year, undefined, 'year hidden while guessing');
+
+  // reactions reach everyone; unknown ones are dropped
+  b.send({ t: 'react', r: 'bomb' });
+  b.send({ t: 'react', r: 'fire' });
+  assert.deepEqual((await a.until(m => m.react)).react, { r: 'fire', name: 'Ben', avatar: '' });
+
+  b.send({ t: 'place', index: 0 }); // not Ben's turn: ignored
+  a.send({ t: 'place', index: 0 }); // Ann places before her one card
+  const st = await b.until(m => m.phase === 'steal');
+  assert.equal(st.guess, 0);
+  assert.equal(st.current.year, undefined, 'year hidden during steal window');
+  b.send({ t: 'steal', index: 0 }); // same spot as Ann: rejected
+  b.send({ t: 'steal', index: 1 }); // Ben bets after her card; he's the only one who can act, so it resolves now
+  const r = await a.until(m => m.phase === 'reveal');
+  const first = g.players[0].cards[0], y = r.current.year;
+  assert.equal(r.result.ok, y <= first.year, 'placement judged by year');
+  assert.equal(r.players[0].cards.length, r.result.ok ? 2 : 1);
+  assert.equal(r.players[1].tokens, 2, 'steal costs one token');
+  assert.equal(r.result.thief, r.result.ok ? null : 'Ben', 'wrong placement + right steal = stolen');
+  assert.equal(r.players[1].cards.length, r.result.ok ? 1 : 2);
+  assert.deepEqual(r.players[1].cards.map(c => c.year), r.players[1].cards.map(c => c.year).toSorted(), 'thief timeline sorted');
+
+  b.send({ t: 'next' });
+  const g2 = await b.until(m => m.phase === 'guess');
+  assert.equal(g2.turn, 1);
+
+  // rejoin with same name takes the seat back
+  const b2 = player();
+  await b2.open;
+  b2.send({ t: 'join', name: 'Ben', room: code });
+  assert.equal((await b2.until(m => m.code)).you, 1);
+
+  // Ben leaves mid-game: Ann is alone, so the room drops back to the lobby
+  b2.send({ t: 'leave' });
+  const left = await a.until(m => m.phase === 'lobby');
+  assert.deepEqual(left.players.map(p => p.name), ['Ann']);
+
+  // the host leaving closes the room for everyone left in it
+  c.send({ t: 'join', name: 'Cat', room: code, id: 'cat' });
+  await a.until(m => m.players.length === 2);
+  a.send({ t: 'leave' });
+  assert.equal((await c.until(m => m.closed)).closed.by, 'Ann');
+  c.send({ t: 'start' }); // stale room: ignored, must not crash the server
+  c.send({ t: 'join', name: 'Cat', id: 'cat' });
+  assert.equal((await c.until(m => m.phase === 'lobby')).players.length, 1, 'server still alive, new room works');
+
+  // heartbeat: app-level ping gets a pong
+  c.send({ t: 'ping' });
+  await c.until(m => m.pong);
+
+  // game over -> players vote for another round -> host starts it (WIN=1: first resolve ends the game)
+  const srv2 = spawn('node', ['server.js'], { env: { ...process.env, PORT: PORT + 1, WIN: 1 }, stdio: 'ignore' });
+  await new Promise(r => setTimeout(r, 500));
+  const x = player2(PORT + 1), yy = player2(PORT + 1);
+  await Promise.all([x.open, yy.open]);
+  x.send({ t: 'join', name: 'X' });
+  const { code: code2 } = await x.until(m => m.phase === 'lobby');
+  yy.send({ t: 'join', name: 'Y', room: code2 });
+  await x.until(m => m.players.length === 2);
+  x.send({ t: 'start' });
+  await x.until(m => m.phase === 'guess');
+  x.send({ t: 'place', index: 0 });
+  await yy.until(m => m.phase === 'steal');
+  yy.send({ t: 'steal', index: null });
+  await yy.until(m => m.phase === 'over');
+  yy.send({ t: 'vote' });
+  assert.equal((await x.until(m => m.players[1].ready)).players[1].ready, true, 'vote is broadcast');
+  // host changes the rules between games; values are clamped; others can't
+  yy.send({ t: 'settings', tokens: 9 });
+  assert.match((await yy.until(m => m.error)).error, /Only the host/);
+  x.send({ t: 'settings', tokens: 5, steal: 99, win: 'lots' });
+  const set = await yy.until(m => m.settings?.tokens === 5);
+  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60 }, 'clamped, junk ignored');
+  x.send({ t: 'start' });
+  const again = await yy.until(m => m.phase === 'loading');
+  assert.equal(again.players[1].ready, false, 'votes reset for the new game');
+  assert.equal(again.players[1].tokens, 5, 'new game uses the new steal count');
+  srv2.kill();
+
+  // TV mode: the TV owns the room and watches (you = -1); phones see tv: true
+  const tv = player(), p1 = player(), p2 = player();
+  await Promise.all([tv.open, p1.open, p2.open]);
+  tv.send({ t: 'tv' });
+  const tvl = await tv.until(m => m.phase === 'lobby');
+  assert.equal(tvl.you, -1);
+  assert.equal(tvl.players.length, 0);
+  p1.send({ t: 'join', name: 'P1', room: tvl.code, id: 'p1' });
+  p2.send({ t: 'join', name: 'P2', room: tvl.code, id: 'p2' });
+  const [both] = await Promise.all([p2.until(m => m.players.length === 2), tv.until(m => m.players.length === 2)]); // wait on both at once: no missed message
+  assert.equal(both.tv, true, 'phones know a TV is in charge');
+  p1.send({ t: 'leave' }); // host phone leaves: room stays, P2 becomes host
+  assert.deepEqual((await tv.until(m => m.players.length === 1)).players.map(p => p.name), ['P2']);
+  tv.send({ t: 'leave' }); // the TV leaving closes it for the phones
+  assert.equal((await p2.until(m => m.closed)).closed.tv, true);
+  // a socket that was a TV, then joins a normal room as a player, then disconnects: must not crash the server
+  const ex = player();
+  await ex.open;
+  ex.send({ t: 'tv' });
+  await ex.until(m => m.you === -1);
+  ex.send({ t: 'leave' });
+  ex.send({ t: 'join', name: 'Ex', id: 'ex' });
+  await ex.until(m => m.you === 0);
+  ex.ws.close();
+  await new Promise(r => setTimeout(r, 300));
+  const alive = player();
+  await alive.open;
+  alive.send({ t: 'join', name: 'Alive', id: 'alive' });
+  await alive.until(m => m.phase === 'lobby');
+
+  const qr = await fetch(`http://localhost:${PORT}/qr?u=${encodeURIComponent('https://x.test/?room=ABCD')}`);
+  assert.match(await qr.text(), /^<svg/);
+
+  console.log('ok', { song: r.current, correct: r.result.ok });
+} catch (e) {
+  console.error(e);
+  process.exitCode = 1;
+} finally {
+  srv.kill();
+  process.exit();
+}
