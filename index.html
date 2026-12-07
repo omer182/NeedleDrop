@@ -86,13 +86,13 @@
   #form > * { flex: none; }
   #form .back { align-self: center; margin-top: 6px; padding: 8px 16px; }
   #form .tag { margin-bottom: 10px; } #form .kicker { margin: 12px 0 8px; }
-  .avatars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0 -6px 6px; padding: 6px;
+  .avatars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0 -6px 6px; padding: 10px 6px 6px;
     flex: 1 1 0 !important; min-height: 120px; overflow-y: auto; align-content: start; scrollbar-width: none;
     -webkit-mask: linear-gradient(transparent, #000 10px calc(100% - 28px), transparent); mask: linear-gradient(transparent, #000 10px calc(100% - 28px), transparent); }
   .avatars::-webkit-scrollbar { display: none; }
   .avatars button { aspect-ratio: 3 / 4; padding: 6px 4px 2px; border-radius: 18px; cursor: pointer; background: var(--glass); border: 2px solid var(--line); transition: .2s; }
   .avatars button img { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
-  .avatars button.sel { border-color: var(--accent); background: rgba(255,79,139,.14); box-shadow: 0 0 24px -6px var(--accent); scale: 1.06; }
+  .avatars button.sel { border-color: var(--accent); background: rgba(255,79,139,.14); box-shadow: 0 0 22px -8px var(--accent); }
   .av img { width: 80%; height: 80%; image-rendering: pixelated; border-radius: 50%; }
   .fig { width: 64px; height: 96px; image-rendering: pixelated; display: block; margin: 0 auto 4px; animation: bob 1.6s ease-in-out infinite alternate; }
   @keyframes bob { to { translate: 0 -4px; } }
@@ -412,6 +412,9 @@
     body:not(.tv) main { max-width: 1440px; padding: 22px 40px 120px; }
     /* the start menu and join form stay a phone-width column, centred */
     body:not(.tv) main:has(#join:not(.hidden)) { max-width: 520px; padding: 14px 16px; }
+    body:not(.tv) main:has(#form:not(.hidden)) { max-width: 760px; }
+    body:not(.tv) #form .field, body:not(.tv) #form .btn { max-width: 488px; margin-left: auto; margin-right: auto; }
+    body:not(.tv) .avatars { grid-template-columns: repeat(8, 1fr); flex: none !important; overflow: visible; -webkit-mask: none; mask: none; margin-bottom: 10px; }
     body:not(.tv) #menu .btn, body:not(.tv) #form .btn { display: block; }
     body:not(.tv) main:has(#game:not(.hidden)) { height: 100dvh; padding-bottom: 104px; display: flex; flex-direction: column; }
     body:not(.tv) #game:not(.hidden) { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 30%) 1fr; grid-template-rows: auto 1fr; column-gap: 56px; }
@@ -610,15 +613,6 @@
       P.armDown(R, s, s); P.armMic(M, s, s);
       P.head(R, s); P.eyes(R, '#3a6ea5'); R(14, 7, 2, 1, '#c9a36a'); R(16, 7, 2, 1, '#c9a36a'); R(15, 11, 2, 1, '#9b4b44');
       R(12, 4, 8, 2, '#f3e7b3'); R(12, 6, 1, 2, '#f3e7b3'); R(19, 6, 1, 2, '#f3e7b3');
-    }],
-    tupac: ['Tupac', (R, M) => {
-      const s = SKIN.deep; P.shadow(R);
-      P.legs(R, '#3b5f8f', '#c58a3d', false); R(10, 28, 12, 1, '#f4f4f4');
-      P.torso(R, s); R(12, 20, 3, 1, '#2b1a0e'); R(17, 20, 3, 1, '#2b1a0e'); R(12, 23, 8, 1, '#2b1a0e'); R(15, 25, 2, 1, '#2b1a0e');
-      R(13, 16, 6, 1, '#ffd166'); R(14, 17, 1, 1, '#ffd166'); R(17, 17, 1, 1, '#ffd166'); R(15, 18, 2, 3, '#ffd166');
-      P.armDown(R, s, s); P.armMic(M, s, s);
-      P.head(R, s); P.eyes(R); R(14, 11, 4, 1, K); R(15, 12, 2, 2, K);
-      R(12, 3, 8, 4, K); R(11, 4, 1, 4, K); R(20, 4, 1, 4, K); R(15, 2, 3, 2, K); R(16, 1, 1, 1, K); R(13, 4, 2, 1, '#e63946'); R(18, 5, 1, 1, '#e63946');
     }],
     mj: ['Michael Jackson', (R, M) => {
       const s = SKIN.med; P.shadow(R);
