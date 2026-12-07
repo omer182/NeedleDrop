@@ -432,7 +432,8 @@
 
   /* phones: the whole game fits one screen. Record + song info side by side, the active timeline under it,
      everyone else's timelines fill the rest and scroll on their own */
-  @media (max-width: 899px) {
+  /* phone layout; a phone held sideways (e.g. mirrored to a TV with AirPlay) gets the wide layout instead */
+  @media (max-width: 899px) and (orientation: portrait), (max-width: 899px) and (min-height: 541px), (max-width: 599px) {
     body:not(.tv) { --cv: 74px; --chip: 40px; }
     body:not(.tv) main:has(#game:not(.hidden)) { height: 100dvh; padding: max(10px, env(safe-area-inset-top)) 14px 0; display: flex; flex-direction: column; overflow: hidden; }
     body:not(.tv):has(.actions .btn:not(.hidden)) main:has(#game:not(.hidden)) { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
@@ -464,10 +465,10 @@
     body:not(.tv) .actions { padding-top: 14px; }
   }
   /* short phones (SE, landscape-ish): drop the reactions row to keep the timelines on screen */
-  @media (max-width: 899px) and (max-height: 700px) { body:not(.tv) .stage .reacts { display: none; } body:not(.tv) .stage { --d: min(26vw, 100px); } }
+  @media (max-width: 899px) and (orientation: portrait) and (max-height: 700px) { body:not(.tv) .stage .reacts { display: none; } body:not(.tv) .stage { --d: min(26vw, 100px); } }
 
   /* desktop browsers (not TV mode): use the width. Record + song on the left, big timelines on the right */
-  @media (min-width: 900px) {
+  @media (min-width: 900px), (orientation: landscape) and (min-width: 600px) and (max-height: 540px) {
     body:not(.tv) { --cv: 118px; --chip: 60px; }
     body:not(.tv) main { max-width: 1440px; padding: 22px 40px 120px; }
     /* the start menu and join form stay a phone-width column, centred */
@@ -854,7 +855,8 @@
   const WATCHER = { name: '', cards: [], tokens: 0, acted: true }; // stands in for 'me' on the TV
   const fitTV = () => {
     document.body.style.setProperty('--z', Math.max(.8, Math.min(innerWidth / 1280, innerHeight / 760)).toFixed(2)); // small screens shrink a little so the lobby clears the dancers
-    document.body.style.setProperty('--zd', Math.max(1, Math.min(innerWidth / 1440, innerHeight / 860)).toFixed(2)); // desktop game view
+    const zd = Math.min(innerWidth / 1440, innerHeight / 860);
+    document.body.style.setProperty('--zd', (innerHeight <= 540 && innerWidth > innerHeight ? Math.max(.5, Math.min(innerWidth / 1000, innerHeight / 600)) : Math.max(1, zd)).toFixed(2)); // desktop game view; landscape phones shrink it to fit
   };
   addEventListener('resize', fitTV);
   fitTV();
@@ -1109,7 +1111,7 @@
     <div class="t" dir="auto">${esc(s.title)}</div><div class="a" dir="auto">${esc(s.artist)}</div></div>`;
   const miniRecord = `<span class="mini"><span class="vinyl"><span class="label mystery"><span>?</span></span></span><span class="sheen"></span></span>`;
 
-  const deskMQ = matchMedia('(min-width: 900px)');
+  const deskMQ = matchMedia('(min-width: 900px), (orientation: landscape) and (min-width: 600px) and (max-height: 540px)');
   const placeActions = () => {
     const a = document.querySelector('.actions'), inline = deskMQ.matches && !tvMode && !!state && state.phase !== 'lobby';
     if (inline && a.previousElementSibling !== $('tl')) $('tl').after(a);
