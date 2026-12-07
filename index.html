@@ -47,6 +47,9 @@
     background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 12px 30px -10px var(--accent); transition: scale .1s; }
   .btn:active { scale: .97; }
   .btn.ghost { background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); backdrop-filter: blur(10px); }
+  .btn.pass { color: var(--gold); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 70%, transparent); }
+  .btn.pass small { display: block; font-size: 11px; font-weight: 600; color: var(--dim); margin-top: 2px; }
+  .btn.pass:has(+ .btn:not(.hidden)) small { display: none; }
   .err { color: var(--bad); min-height: 1.2em; font-weight: 600; text-align: center; }
   .eq { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; margin-right: 8px; vertical-align: -1px; }
   .eq i { width: 3px; height: 100%; background: var(--accent); border-radius: 2px; transform-origin: bottom; scale: 1 .25; }
@@ -356,7 +359,7 @@
   /* turn summary: who got the card, who stole it, whose steal missed */
   #summary { inset: 0; margin: auto; width: min(86vw, 340px); height: fit-content; text-align: center; padding: 18px 20px 20px; border-radius: 26px; cursor: pointer;
     background: linear-gradient(160deg, #2c2545f2, #14111ff2); box-shadow: 0 0 0 2px var(--c), 0 0 70px -10px var(--c), 0 40px 80px -20px #000;
-    backdrop-filter: blur(10px); animation: summary 4.6s cubic-bezier(.3,1.6,.5,1) forwards; --c: var(--accent2); }
+    backdrop-filter: blur(10px); animation: summary 6.6s cubic-bezier(.3,1.6,.5,1) forwards; --c: var(--accent2); }
   #summary.ok { --c: var(--ok); } #summary.bad { --c: var(--bad); } #summary.stolen { --c: var(--gold); }
   #summary .art { width: 120px; height: 120px; margin: 0 auto; border-radius: 14px; background: #221d33 center / cover; position: relative; box-shadow: 0 14px 30px -10px #000; }
   #summary .art .yr { font-size: 18px; bottom: -14px; }
@@ -368,6 +371,19 @@
   #summary li { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px; }
   #summary li.hit { color: var(--gold); } #summary li.miss { color: var(--dim); }
   #summary li img { width: 20px; height: 20px; border-radius: 50%; image-rendering: pixelated; background: #fff2; }
+  /* 3-2-1 before a game: same moment on every screen */
+  #count { inset: 0; margin: auto; width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; padding: 0; background: rgb(11 10 18 / .72);
+    backdrop-filter: blur(8px); pointer-events: none; display: none; place-items: center; overflow: hidden; color: var(--ink); }
+  #count:popover-open { display: grid; }
+  #count .n { grid-area: 1 / 1; display: grid; place-items: center; }
+  #count b { grid-area: 1 / 1; font: 800 min(42vw, 220px) / 1 var(--display); letter-spacing: -.04em; background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 12px 40px rgb(255 79 139 / .45));
+    animation: countPop 1s cubic-bezier(.3,1.6,.5,1) forwards; }
+  #count b.go { font-size: min(14vw, 84px); background: linear-gradient(135deg, var(--gold), var(--accent)); -webkit-background-clip: text; background-clip: text; }
+  #count i { grid-area: 1 / 1; width: min(60vw, 300px); aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--accent2); animation: countRing 1s ease-out forwards; }
+  #count p { position: absolute; bottom: 18%; left: 0; right: 0; text-align: center; margin: 0; color: var(--dim); font-weight: 700; letter-spacing: .2em; text-transform: uppercase; font-size: 12px; }
+  @keyframes countPop { 0% { scale: 2.4; opacity: 0; } 22% { scale: 1; opacity: 1; } 78% { scale: .96; opacity: 1; } 100% { scale: .55; opacity: 0; } }
+  @keyframes countRing { 0% { scale: .3; opacity: .9; } 100% { scale: 1.6; opacity: 0; } }
   @keyframes summary { 0% { opacity: 0; scale: .6; } 8%, 88% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: .92; } }
   body.tv #summary { zoom: 1.6; }
 
@@ -547,6 +563,7 @@
 </dialog>
 
 <div id="toast" popover="manual"></div>
+<div id="count" popover="manual"></div>
 <div id="summary" popover="manual"></div>
 <div class="conn hidden" id="conn">Reconnecting…</div>
 <div class="conn hidden" id="tvSound">Tap anywhere to turn on the sound</div>
@@ -555,7 +572,7 @@
 
 <div class="actions">
   <button class="btn hidden" id="startBtn">Start game</button>
-  <button class="btn ghost hidden" id="passBtn">Pass</button>
+  <button class="btn ghost pass hidden" id="passBtn">Pass</button>
   <button class="btn hidden" id="lockBtn">Lock it in</button>
 </div>
 
@@ -1040,7 +1057,7 @@
       loading: 'Digging through the crates…',
       guess: mine ? `Your turn! Tap the gap where this song belongs · ${psecs}s` : `${active.name} is placing the song… ${psecs}s`,
       steal: mine ? `Locked in. Others can steal… ${secs}s`
-        : me.tokens > 0 && !me.acted ? `Is ${active.name} wrong? Pick another gap to steal it (1 ${icon('coin')}) · ${secs}s`
+        : me.tokens > 0 && !me.acted ? `Is ${active.name} wrong? Pick another gap to steal it (1 ${icon('coin')}), or pass · ${secs}s`
         : `Waiting for steals… ${secs}s`,
       reveal: result?.timeout && !result?.thief ? `${active.name} ran out of time ${icon('cross')}` : result?.thief ? `${active.name} ${result.timeout ? 'ran out of time' : 'missed'}. ${thief} stole it! ${icon('mask')}` : `${active.name} ${result?.ok ? `nailed it ${icon('check')}` : `missed ${icon('cross')}`}`,
       over: `${icon('trophy')} ${esc(winners().map(p => p.name).join(' & '))} wins!`,
@@ -1144,6 +1161,7 @@
     $('lockBtn').classList.toggle('hidden', !((placing || canSteal) && pick !== null));
     if (pick !== null) $('lockBtn').innerHTML = placing ? `Lock in · ${range(pick)}` : `Steal · ${range(pick)} · 1 ${icon('coin')}`;
     $('passBtn').classList.toggle('hidden', !canSteal);
+    if (canSteal) $('passBtn').innerHTML = `Not stealing · keep my ${icon('coin')}<small>Speeds up the round for everyone</small>`;
 
     // one-shot effects when a step starts
     if (entered) {
@@ -1154,6 +1172,8 @@
         bar.style.transition = `transform ${left}ms linear`; bar.style.transform = 'scaleX(0)';
       }
       autoLocked = false;
+      if (phase === 'loading' && state.startLeft > 0) countdown(state.startLeft);
+      else if (phase !== 'loading') stopCountdown();
       if (phase === 'guess' && mine) navigator.vibrate?.(120);
       if (phase === 'guess') { const tl = $('tl'); tl.scrollLeft = (tl.scrollWidth - tl.clientWidth) / 2; }
       if (revealed) {
@@ -1235,6 +1255,33 @@
   }
 
   // end of a turn: the song, then who won the card, who stole it, and whose steals missed
+  // game start: 3, 2, 1, Drop it! timed off the server's countdown so every screen shows the same number
+  let countT = [];
+  const stopCountdown = () => { countT.forEach(clearTimeout); countT = []; $('count').hidePopover?.(); };
+  const beep = go => {
+    if (state?.tv && !tvMode) return; // a TV room: only the TV makes sound
+    try {
+      const c = scr.ctx ??= new AudioContext(), t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+      c.resume();
+      o.type = 'triangle'; o.frequency.value = go ? 880 : 440;
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.3 * userVol() + .0001, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + (go ? .5 : .2));
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + .55);
+    } catch {}
+  };
+  const countdown = left => {
+    stopCountdown();
+    const el = $('count');
+    for (const [at, txt] of [[4000, '3'], [3000, '2'], [2000, '1'], [1000, 'Drop it!']]) {
+      const d = left - at;
+      if (d < -700) continue; // joined late: skip the numbers already gone
+      countT.push(setTimeout(() => {
+        el.innerHTML = `<div class="n"><i></i><b class="${txt.length > 1 ? 'go' : ''}">${txt}</b></div><p>Get ready</p>`;
+        el.showPopover?.();
+        beep(txt.length > 1);
+      }, Math.max(0, d)));
+    }
+    countT.push(setTimeout(() => el.hidePopover?.(), left));
+  };
   let summaryTimer;
   function turnSummary() {
     const { current: s, result: r, players, you } = state, me = players[you];
@@ -1258,7 +1305,7 @@
     el.hidePopover?.(); el.showPopover?.();
     el.getAnimations().forEach(a => (a.currentTime = 0));
     clearTimeout(summaryTimer);
-    summaryTimer = setTimeout(() => el.hidePopover?.(), 4600);
+    summaryTimer = setTimeout(() => el.hidePopover?.(), 6600);
   }
   $('summary').onclick = () => $('summary').hidePopover?.();
 

@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import assert from 'node:assert';
 
 const PORT = 3999;
-const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT }, stdio: 'ignore' });
+const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN: 600 }, stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 500));
 
 function player() { return player2(PORT); }
@@ -39,6 +39,8 @@ try {
   assert.match((await c.until(m => m.error)).error, /already in this room/);
 
   a.send({ t: 'start' });
+  const cd = await a.until(m => m.phase === 'loading');
+  assert.ok(cd.startLeft > 0 && cd.startLeft <= 600, 'countdown sent with the start');
   const g = await a.until(m => m.phase === 'guess');
   assert.equal(g.turn, 0);
   assert.ok(g.current.preview.startsWith('https://'), 'has a preview');
@@ -98,7 +100,7 @@ try {
   await c.until(m => m.pong);
 
   // game over -> players vote for another round -> host starts it (WIN=1: first resolve ends the game)
-  const srv2 = spawn('node', ['server.js'], { env: { ...process.env, PORT: PORT + 1, WIN: 1 }, stdio: 'ignore' });
+  const srv2 = spawn('node', ['server.js'], { env: { ...process.env, PORT: PORT + 1, WIN: 1, COUNTDOWN: 0 }, stdio: 'ignore' });
   await new Promise(r => setTimeout(r, 500));
   const x = player2(PORT + 1), yy = player2(PORT + 1);
   await Promise.all([x.open, yy.open]);

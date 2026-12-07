@@ -89,9 +89,9 @@ The server also prints its LAN address (e.g. `http://192.168.1.20:3000`) for pho
 1. **Host**: open the site and tap **Host a game**. For TV mode, open it on the TV/laptop and pick **TV mode**; it shows the room code and a QR code.
 2. **Join**: everyone scans the QR, opens the invite link (`/?room=CODE`), or types the 4-letter code. Pick a name and an avatar.
 3. **Rules** (host, in the lobby): songs (Mix, Global or Israeli), cards to win (3 to 20, default 10), steals per player (0 to 10, default 3; 0 turns stealing off) the time to place (10 to 60 seconds, default 20) and the steal timer (5 to 60 seconds, default 10).
-4. **Start**: everyone gets one card with its year showing, to anchor their timeline.
+4. **Start**: a 3, 2, 1 countdown plays on every screen, and everyone gets one card with its year showing, to anchor their timeline.
 5. **Each turn**: a song plays on every phone (in TV mode, on the TV). On iPhones the first tap anywhere turns the sound on. The active player drops it into their timeline, before, between or after the years they already have. A spot they picked but didn't lock in is locked in for them when time runs out; with no spot picked the turn is a miss.
-6. **Steal window**: everyone else can spend a coin to bet on a different spot, or pass. The first stealer with the right spot takes the card.
+6. **Steal window**: everyone else can spend a coin to bet on a different spot, or pass ("Not stealing") to keep the coin and speed the round up. The first stealer with the right spot takes the card.
 7. **Reveal**: a turn summary shows the song, its year and who got the card. If nobody did, it's discarded. After a few seconds the next player's turn starts by itself.
 8. First to the target wins (or the most cards if the deck runs out). Everyone votes **in** for another round, and the host starts it.
 
@@ -154,7 +154,8 @@ Put it behind HTTPS (see [Requirements](#requirements)). Any reverse proxy works
 |---|---|---|
 | `PORT` | `3000` | Port the server listens on |
 | `WIN` | `10` | Default cards needed to win (the host can change it in the lobby) |
-| `REVEAL` | `7000` | Milliseconds the turn summary stays up before the next song starts by itself |
+| `COUNTDOWN` | `4000` | Milliseconds of the 3-2-1 countdown before a game's first song |
+| `REVEAL` | `9000` | Milliseconds the turn summary stays up before the next song starts by itself |
 | `SKIP_AFTER` | `60000` | Milliseconds the active player may stay offline before their turn is skipped |
 
 Rooms live in memory, so restarting the server ends any games in progress. Rooms nobody has been connected to for 30 minutes are cleared.

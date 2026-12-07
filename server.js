@@ -18,7 +18,8 @@ const PORT = process.env.PORT || 3000;
 const load = (file, he) => JSON.parse(readFileSync(new URL(file, import.meta.url)))
   .map(([artist, title, year, id, country]) => ({ artist, title, year, he, id, country }));
 const POOLS = { intl: load('./songs.json', false), he: load('./songs-he.json', true) };
-const REVEAL = +process.env.REVEAL || 7000; // ms the turn summary stays up before the next song
+const REVEAL = +process.env.REVEAL || 9000; // ms the turn summary stays up before the next song
+const COUNTDOWN = +(process.env.COUNTDOWN ?? 4000); // ms of 3-2-1-go before the first song of a game
 POOLS.mix = [...POOLS.intl, ...POOLS.he];
 const rooms = new Map();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -108,7 +109,8 @@ function broadcast(room) {
   const stealLeft = phase === 'steal' ? room.stealEnds - Date.now() : 0;
   const placeLeft = phase === 'guess' ? room.placeEnds - Date.now() : 0;
   const revealLeft = phase === 'reveal' ? room.revealEnds - Date.now() : 0;
-  const msg = { code, phase, turn, win: room.settings.win, settings: room.settings, players, current: cur, result, guess, steals, stealLeft, placeLeft, revealLeft, tv: !!room.screens };
+  const startLeft = phase === 'loading' ? Math.max(0, (room.startEnds ?? 0) - Date.now()) : 0;
+  const msg = { code, phase, turn, win: room.settings.win, settings: room.settings, players, current: cur, result, guess, steals, stealLeft, placeLeft, revealLeft, startLeft, tv: !!room.screens };
   room.players.forEach((p, you) => p.ws.readyState === 1 && p.ws.send(JSON.stringify({ ...msg, you })));
   for (const s of room.screens ?? []) if (s.readyState === 1) s.send(JSON.stringify({ ...msg, you: -1 })); // TV = watcher, not a player
 }
@@ -170,6 +172,9 @@ async function nextSong(room) {
   const active = room.players[room.turn];
   const song = await draw(room, new Set(active?.cards.map(c => c.year)));
   if (room.run !== run || room.phase !== 'loading') return;
+  const wait = (room.startEnds ?? 0) - Date.now(); // a new game: the first song waits for the countdown to finish
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  if (room.run !== run || room.phase !== 'loading') return;
   room.current = song;
   room.phase = song ? 'guess' : 'over'; // deck ran out: most cards wins
   if (song) { // the active player has `place` seconds; a second of grace covers the network
@@ -195,6 +200,7 @@ function place(room, index) {
 async function startGame(room) {
   const run = room.run = (room.run ?? 0) + 1;
   Object.assign(room, { votes: new Set(), phase: 'loading', turn: 0, current: null, result: null, guess: null, steals: [], acted: new Set() });
+  room.startEnds = Date.now() + COUNTDOWN; // everyone sees the same 3-2-1 while the cards are dealt
   room.deck = shuffle([...POOLS[room.settings.music]]);
   for (const p of room.players) { p.cards = []; p.tokens = room.settings.tokens; }
   broadcast(room);
