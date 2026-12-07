@@ -63,6 +63,7 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 - **Fair draws:** you're never dealt a song from a year that's already on your timeline, so a drop is never a tie.
 - **Rules you can tweak:** the host sets the cards needed to win, the steals per player, the time to place and the steal timer.
 - **Smooth song changes and a volume slider:** the old song fades out before the next one starts; on a computer there's a volume slider under the record.
+- **Mute one phone:** sitting next to each other? Tap the speaker button at the top of the game to silence just your phone; it's remembered on that phone.
 - **Turntable with scratching:** tap the record to play or pause, and drag it to scratch like a DJ, forwards or backwards.
 - **Pixel-art musician avatars**, live reactions that fly across every screen, a whose-turn popup and a winner celebration with a vote for another round.
 - **Fits the screen:** on a phone the record, your timeline and everyone else's fit on one screen; on a desktop browser it spreads out into two big columns.

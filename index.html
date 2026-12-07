@@ -288,6 +288,13 @@
   .reacts { display: flex; justify-content: center; gap: 8px; margin: 16px 0 4px; }
   .reacts button { width: 50px; height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--glass); cursor: pointer; display: grid; place-items: center; transition: scale .1s; }
   .reacts button .ic { height: 24px; }
+  /* phones: mute just this phone (two players side by side don't need the song twice). Computers have the volume slider */
+  .mute { display: inline-grid; place-items: center; padding: 0 10px; cursor: pointer; }
+  .mute .ic { height: 16px; }
+  @media (max-width: 420px) { #game .top .rw { display: none; } #game .top > div { gap: 6px !important; } .mute { padding: 0 8px; } } /* narrow phones: room code alone, so the bar fits */
+  .mute.on { color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+  @media (min-width: 900px) and (pointer: fine) { .mute { display: none; } }
+  body.tv .mute, body.remote .mute { display: none; }
   .reacts button:active { scale: .8; }
   body.tv .reacts { display: none; }
   .fly { position: absolute; bottom: -70px; display: flex; flex-direction: column; align-items: center; gap: 4px; animation: flyup 2.6s cubic-bezier(.2,.7,.4,1) forwards; }
@@ -549,7 +556,7 @@
   </section>
 
   <section id="game" class="hidden">
-    <div class="top"><div class="logo">Needle<b>Drop</b></div><div style="display:flex;gap:8px"><div class="room" id="roomTag"></div><button class="leave" data-leave>Leave</button></div></div>
+    <div class="top"><div class="logo">Needle<b>Drop</b></div><div style="display:flex;gap:8px"><button class="leave mute" id="muteBtn" aria-label="Mute this phone"></button><div class="room" id="roomTag"></div><button class="leave" data-leave>Leave</button></div></div>
 
     <div class="stage">
     <p class="tv-note" id="tvNote">Listen to the TV</p>
@@ -891,7 +898,7 @@
   };
   const setVolume = v => {
     audio.volume = v;
-    if (scr.gain) scr.gain.gain.value = v;
+    if (scr.gain) scr.gain.gain.value = audio.muted ? 0 : v;
     localStorage.vol = v;
     $('volIc').innerHTML = icon(v == 0 ? 'mute' : 'speaker');
   };
@@ -959,7 +966,7 @@
     scr.dur = scr.buf.duration;
     scr.node = new AudioWorkletNode(scr.ctx, 'scratch', { outputChannelCount: [2] });
     scr.node.port.onmessage = e => (scr.pos = e.data);
-    scr.gain ??= Object.assign(scr.ctx.createGain(), {}); scr.gain.gain.value = audio.volume; scr.gain.connect(scr.ctx.destination);
+    scr.gain ??= Object.assign(scr.ctx.createGain(), {}); scr.gain.gain.value = audio.muted ? 0 : audio.volume; scr.gain.connect(scr.ctx.destination);
     scr.node.connect(scr.gain);
     scr.node.port.postMessage({ ch: Array.from({ length: scr.buf.numberOfChannels }, (_, c) => scr.buf.getChannelData(c)), pos: audio.currentTime * scr.buf.sampleRate });
     audio.pause();
@@ -1142,7 +1149,7 @@
     const placing = mine && phase === 'guess';
     const revealed = current?.year != null;
 
-    $('roomTag').textContent = `ROOM ${code}`;
+    $('roomTag').innerHTML = `<span class="rw">ROOM </span>${code}`;
 
     // song: it plays on every phone, whoever's turn it is. With a TV in the room only the TV plays it.
     if (!current || (state.tv && !tvMode)) { nextSrc = null; fadeOut(); stopScratch(); $('tvSound').classList.add('hidden'); }
@@ -1314,7 +1321,7 @@
   let countT = [];
   const stopCountdown = () => { countT.forEach(clearTimeout); countT = []; $('count').hidePopover?.(); };
   const beep = go => {
-    if (state?.tv && !tvMode) return; // a TV room: only the TV makes sound
+    if ((state?.tv && !tvMode) || audio.muted) return; // a TV room: only the TV makes sound; a muted phone stays quiet
     try {
       const c = scr.ctx ??= new AudioContext(), t = c.currentTime, o = c.createOscillator(), g = c.createGain();
       c.resume();
@@ -1415,6 +1422,16 @@
   $('vol').value = localStorage.vol ?? 1;
   setVolume(+$('vol').value);
   $('vol').oninput = e => setVolume(+e.target.value);
+  const setMuted = m => {
+    audio.muted = m;
+    localStorage.muted = m ? '1' : '';
+    if (scr.gain) scr.gain.gain.value = m ? 0 : audio.volume;
+    $('muteBtn').innerHTML = icon(m ? 'mute' : 'speaker');
+    $('muteBtn').classList.toggle('on', m);
+    $('muteBtn').setAttribute('aria-label', m ? 'Turn the sound back on' : 'Mute this phone');
+  };
+  setMuted(!!localStorage.muted);
+  $('muteBtn').onclick = () => setMuted(!audio.muted);
   $('tvIc').innerHTML = icon('tv');
   $('tvGo').innerHTML = icon('arrowR');
   $('backBtn').innerHTML = icon('arrowL') + 'Back';
