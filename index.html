@@ -192,7 +192,8 @@
   .rng { display: flex; flex-direction: column; align-items: center; font: 600 9px/1.25 Inter, sans-serif; text-transform: uppercase; letter-spacing: .04em; }
   .rng b { font: 800 11px var(--display); letter-spacing: 0; color: var(--ink); text-transform: none; }
   /* a picked spot sits in the timeline as a mystery card, right where its cover will land */
-  .tcard.ghost { padding: 0; border: 0; background: none; color: inherit; font: inherit; animation: rise .45s cubic-bezier(.3,1.6,.5,1); }
+  .tcard.ghost { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+  .tcard.ghost.fresh { animation: rise .45s cubic-bezier(.3,1.6,.5,1); }
   .tcard.ghost .cover { display: grid; place-items: center; background: linear-gradient(160deg, #2c2545, #15121f); box-shadow: 0 0 0 2px var(--c, var(--accent)), 0 0 30px -6px var(--c, var(--accent)); }
   .tcard.ghost .yr { background: var(--c, var(--accent)); color: #fff; }
   .tcard.ghost.bad { --c: var(--bad); } .tcard.ghost.good { --c: var(--ok); } .tcard.ghost.guess { --c: var(--accent2); }
@@ -211,6 +212,14 @@
   .chip { flex: none; width: 46px; text-align: center; }
   .chip i { display: block; width: 46px; height: 46px; border-radius: 8px; background: #221d33 center / cover; box-shadow: 0 0 0 1px var(--line); }
   .chip b { font: 800 10px var(--display); color: var(--dim); }
+
+  /* volume (desktop: phones use their own volume buttons) */
+  .vol { display: none; align-items: center; justify-content: center; gap: 10px; margin: 12px auto 0; color: var(--dim); }
+  .vol .ic { height: 18px; }
+  .vol input { width: 160px; accent-color: var(--accent); cursor: pointer; }
+  @media (min-width: 900px) and (pointer: fine) { .vol { display: flex; } }
+  body.tv .vol { display: flex; }
+  body.remote .vol { display: none; }
 
   /* mouse drag-scrolling of timelines */
   @media (pointer: fine) { .tl, .strip { cursor: grab; } }
@@ -306,7 +315,6 @@
   body.tv .board { zoom: 1.45; min-width: 0; }
   body.tv .players { zoom: 1.3; }
   body.tv .tl { margin: 0; }
-  body.tv .track { margin: 0; }
   body.tv #toast { zoom: 1.6; }
 
   /* pixel icons (inline svg) */
@@ -428,7 +436,6 @@
     body:not(.tv) .status { font-size: 17px; }
     body:not(.tv) .board { min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-right: 8px; }
     body:not(.tv) .tl { margin: 0; padding: 34px 6px 18px; scrollbar-width: thin; }
-    body:not(.tv) .track { margin: 0; }
     body:not(.tv) .tcard .t { font-size: 14px; margin-top: 20px; } body:not(.tv) .tcard .a { font-size: 12px; }
     body:not(.tv) .yr { font-size: 16px; }
     body:not(.tv) .slot { width: 44px; } body:not(.tv) .slot.pickable { width: 64px; } body:not(.tv) .rng { font-size: 10px; } body:not(.tv) .rng b { font-size: 14px; }
@@ -518,6 +525,7 @@
     <div class="status"><span class="eq"><i></i><i></i><i></i><i></i></span><span id="status"></span></div>
     <div class="bar hidden" id="barWrap"><i id="bar"></i></div>
     <div class="reacts"></div>
+    <label class="vol" title="Volume"><span id="volIc"></span><input type="range" id="vol" min="0" max="1" step="0.05" aria-label="Volume"></label>
     </div>
 
     <div class="board">
@@ -748,6 +756,8 @@
     cross: ['rr...rr', 'rrr.rrr', '.rrrrr.', '..rrr..', '.rrrrr.', 'rrr.rrr', 'rr...rr'],
     arrowL: ['...c...', '..cc...', '.cccccc', 'ccccccc', '.cccccc', '..cc...', '...c...'],
     tv: ['..c.....c..', '...c...c...', '....c.c....', 'ccccccccccc', 'cvwvvvvvvvc', 'cwvvvvvvvvc', 'cvvvvvvvvvc', 'cvvvvvvvvbc', 'ccccccccccc', '..c.....c..'],
+    speaker: ['...c....', '..cc..c.', 'cccc...c', 'cccc.c.c', 'cccc...c', '..cc..c.', '...c....'],
+    mute: ['...c....', '..cc....', 'cccc.c.c', 'cccc..c.', 'cccc.c.c', '..cc....', '...c....'],
     note: ['..cccccc', '..cccccc', '..c....c', '..c....c', '..c....c', 'ccc..ccc', 'ccc..ccc'],
     // reactions
     fire: ['....r....', '...rr....', '...rrr.r.', '..rrorrr.', '.rrooorrr', '.rroyoorr', 'rrooyyoor', 'rroyyyyor', '.rooyyoor', '..rrrrrr.'],
@@ -784,6 +794,7 @@
   const join = (name, room) => send({ t: 'join', name, room, id: deviceId, avatar: myAvatar });
 
   let ws, state, prev = {}, pick = null, stealDeadline = 0;
+  let shownGhosts = new Set(); // pick/steal cards already on screen: they don't replay their pop-in on re-render
   let tvMode = false; // this screen is the room's TV: watches and plays the music, isn't a player
   const WATCHER = { name: '', cards: [], tokens: 0, acted: true }; // stands in for 'me' on the TV
   const fitTV = () => {
@@ -799,6 +810,13 @@
   // audio lives off-DOM; the record is the play button
   const audio = new Audio();
   audio.preload = 'auto';
+  // volume (desktop slider), remembered per browser; the scratch deck follows it too
+  const setVolume = v => {
+    audio.volume = v;
+    if (scr.gain) scr.gain.gain.value = v;
+    localStorage.vol = v;
+    $('volIc').innerHTML = icon(v == 0 ? 'mute' : 'speaker');
+  };
   // iPhones only let a page start sound after a tap. The first tap anywhere plays a silent clip on our one audio
   // element, which unlocks it, so later songs can start by themselves even when it isn't your turn.
   const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
@@ -863,7 +881,8 @@
     scr.dur = scr.buf.duration;
     scr.node = new AudioWorkletNode(scr.ctx, 'scratch', { outputChannelCount: [2] });
     scr.node.port.onmessage = e => (scr.pos = e.data);
-    scr.node.connect(scr.ctx.destination);
+    scr.gain ??= Object.assign(scr.ctx.createGain(), {}); scr.gain.gain.value = audio.volume; scr.gain.connect(scr.ctx.destination);
+    scr.node.connect(scr.gain);
     scr.node.port.postMessage({ ch: Array.from({ length: scr.buf.numberOfChannels }, (_, c) => scr.buf.getChannelData(c)), pos: audio.currentTime * scr.buf.sampleRate });
     audio.pause();
     document.body.classList.add('scratch');
@@ -1017,7 +1036,8 @@
       if ($('roomCode').textContent !== code) $('roomCode').innerHTML = [...code].map(c => `<span>${c}</span>`).join(''); // don't replay the intro
       $('settings').innerHTML = settingsHtml(isHost);
       showDancers(tvMode);
-      $('roster').innerHTML = players.map((p, i) => `<div><img class="fig" style="animation-delay:${-i * .4}s" src="${sprite(p.avatar)}" alt="">${i === 0 ? icon('crown') + ' ' : ''}${esc(p.name)}</div>`).join('');
+      const rosterHtml = players.map((p, i) => `<div><img class="fig" style="animation-delay:${-i * .4}s" src="${sprite(p.avatar)}" alt="">${i === 0 ? icon('crown') + ' ' : ''}${esc(p.name)}</div>`).join('');
+      if ($('roster').dataset.html !== rosterHtml) $('roster').innerHTML = $('roster').dataset.html = rosterHtml; // don't replay the pop-in on every update
       prev = { phase, turn };
       return;
     }
@@ -1069,19 +1089,23 @@
       const steal = who.some(w => w.steal), names = who.map(w => w.p.name === me.name ? 'You' : w.p.name).join(', ');
       const tone = revealed ? (who.some(w => w.steal && w.p.name === result?.thief) ? 'good' : 'bad') : steal ? '' : 'guess';
       const heads = who.map(w => avatar(w.p, win)).join('') + (steal ? icon('mask') : '');
-      return `<${mine ? `button data-i="${i}"` : 'div'} class="tcard ghost ${tone}"><div class="cover">${miniRecord}<span class="heads">${heads}</span><span class="yr">?</span></div>
+      const key = `${i}:${names}:${tone}`, fresh = !shownGhosts.has(key) ? 'fresh' : '';
+      seenGhosts.add(key);
+      return `<${mine ? `button data-i="${i}"` : 'div'} class="tcard ghost ${tone} ${fresh}"><div class="cover">${miniRecord}<span class="heads">${heads}</span><span class="yr">?</span></div>
         <div class="t">${mine ? (placing ? 'Your pick' : 'Your steal') : esc(names) + (steal ? ' steal' : "'s pick")}</div><div class="a">${range(i)}</div></${mine ? 'button' : 'div'}>`;
     };
     let h = '';
+    const seenGhosts = new Set();
     for (let i = 0; i <= c.length; i++) {
       const who = marks(i);
       if (pick === i) h += ghost(i, [{ p: me, steal: !placing }], true);
       else if (who?.length) h += ghost(i, who, false);
       else if (placing || (canSteal && i !== state.guess)) h += `<button class="slot pickable" data-i="${i}"><span class="rng">${rangeHtml(i)}</span></button>`;
       else h += '<i class="gap"></i>';
-      if (i < c.length) h += card(c[i], revealed && result?.ok && result.index === i ? 'new' : '');
+      if (i < c.length) h += card(c[i], entered && revealed && result?.ok && result.index === i ? 'new' : ''); // drop-in plays once
     }
     $('track').innerHTML = h;
+    shownGhosts = seenGhosts;
 
     // every player in one list: who, their timeline, cards and steals left. The active player's row is lit up
     // (their full timeline is the big one above); offline players are dimmed.
@@ -1105,6 +1129,7 @@
         bar.style.transition = `transform ${state.stealLeft}ms linear`; bar.style.transform = 'scaleX(0)';
       }
       if (phase === 'guess' && mine) navigator.vibrate?.(120);
+      if (phase === 'guess') { const tl = $('tl'); tl.scrollLeft = (tl.scrollWidth - tl.clientWidth) / 2; }
       if (revealed) {
         label.classList.remove('pop'); label.offsetWidth; label.classList.add('pop');
         countUp($('year'), current.year);
@@ -1259,6 +1284,9 @@
 
   $('name').value = session()?.name ?? '';
   $('heroNote').innerHTML = icon('note');
+  $('vol').value = localStorage.vol ?? 1;
+  setVolume(+$('vol').value);
+  $('vol').oninput = e => setVolume(+e.target.value);
   $('tvIc').innerHTML = icon('tv');
   $('tvGo').innerHTML = icon('arrowR');
   $('backBtn').innerHTML = icon('arrowL') + 'Back';
