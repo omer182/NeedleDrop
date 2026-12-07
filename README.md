@@ -155,7 +155,7 @@ Put it behind HTTPS (see [Requirements](#requirements)). Any reverse proxy works
 | `PORT` | `3000` | Port the server listens on |
 | `WIN` | `10` | Default cards needed to win (the host can change it in the lobby) |
 | `COUNTDOWN` | `4000` | Milliseconds of the 3-2-1 countdown before a game's first song |
-| `REVEAL` | `9000` | Milliseconds the turn summary stays up before the next song starts by itself |
+| `REVEAL` | `4000` | Milliseconds the turn summary stays up before the next song starts by itself |
 | `SKIP_AFTER` | `60000` | Milliseconds the active player may stay offline before their turn is skipped |
 
 Rooms live in memory, so restarting the server ends any games in progress. Rooms nobody has been connected to for 30 minutes are cleared.
@@ -164,7 +164,7 @@ Rooms live in memory, so restarting the server ends any games in progress. Rooms
 
 Two lists, picked in the lobby (**Mix** deals from both):
 
-- [`songs.json`](songs.json): about 200 international hits from 1957 to 2024, each one `["Artist", "Title", Year]`. They're found on iTunes by searching for the artist and title.
+- [`songs.json`](songs.json): about 1,000 international hits from 1957 to 2025, mostly the top 15 of each year's Billboard Year-End Hot 100. Each one is `["Artist", "Title", Year, iTunesTrackId]`, pinned to the original track; a few older entries have no track id and are found by searching for the artist and title.
 - [`songs-he.json`](songs-he.json): famous Israeli songs, each one `["אמן", "שם השיר", Year, iTunesTrackId]` (plus `"US"` when the track is only in the US store). The Israeli store returns artist names in English and often ranks a later compilation first, so each song is pinned to the original recording's track id and fetched with the iTunes Lookup API.
 
 To add an Israeli song: search `https://itunes.apple.com/search?country=IL&entity=song&term=<artist> <title>`, pick the original studio recording (its `releaseDate` year should match the real release), and add its `trackId`.

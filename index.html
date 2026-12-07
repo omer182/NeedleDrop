@@ -197,6 +197,11 @@
   /* a picked spot sits in the timeline as a mystery card, right where its cover will land */
   .tcard.ghost { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
   .tcard.ghost.fresh { animation: rise .45s cubic-bezier(.3,1.6,.5,1); }
+  button.tcard.ghost { cursor: pointer; }
+  .tcard.ghost .cover { position: relative; }
+  .tcard.ghost .undo { position: absolute; top: -9px; right: -9px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--bg); color: var(--ink); font: 800 16px/1 Inter, sans-serif; box-shadow: 0 0 0 2px var(--c, var(--accent)); transition: scale .15s; }
+  button.tcard.ghost:hover .undo { scale: 1.15; background: var(--c, var(--accent)); }
   .tcard.ghost .cover { display: grid; place-items: center; background: linear-gradient(160deg, #2c2545, #15121f); box-shadow: 0 0 0 2px var(--c, var(--accent)), 0 0 30px -6px var(--c, var(--accent)); }
   .tcard.ghost .yr { background: var(--c, var(--accent)); color: #fff; }
   .tcard.ghost.bad { --c: var(--bad); } .tcard.ghost.good { --c: var(--ok); } .tcard.ghost.guess { --c: var(--accent2); }
@@ -226,6 +231,10 @@
 
   /* mouse drag-scrolling of timelines */
   @media (pointer: fine) { .tl, .strip { cursor: grab; } }
+  /* no scrollbars on timelines: when one is wider than the screen, its edges fade to show there's more */
+  .tl::-webkit-scrollbar, .strip::-webkit-scrollbar { display: none; }
+  .tl, .strip { --fl: 0px; --fr: 0px; -webkit-mask: linear-gradient(to right, #0000, #000 var(--fl), #000 calc(100% - var(--fr)), #0000);
+    mask: linear-gradient(to right, #0000, #000 var(--fl), #000 calc(100% - var(--fr)), #0000); }
   body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; }
 
   /* players list: one row each = who · timeline · score */
@@ -243,11 +252,21 @@
   .actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; gap: 10px; justify-content: center;
     padding: 26px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 40%); }
   .actions:not(:has(.btn:not(.hidden))) { display: none; }
+  /* desktop game: the buttons sit right under the timeline you're picking on, not at the bottom of the window */
+  .actions.inline { position: static; display: flex !important; min-height: 58px; align-items: flex-start; padding: 4px 0 6px !important; background: none; zoom: 1 !important; }
+  .actions.inline .btn { max-width: 320px; }
 
   .conn { position: fixed; top: 10px; left: 50%; translate: -50% 0; z-index: 30; font: 700 12px Inter, sans-serif; padding: 6px 14px; border-radius: 99px;
     background: var(--gold); color: var(--bg); box-shadow: 0 8px 20px #0008; animation: breathe 1s ease-in-out infinite alternate; }
   /* game rules: steppers for the host, read-only for everyone else */
   .settings { display: grid; gap: 8px; text-align: left; }
+  .howto { margin: 4px 0 0; text-align: left; }
+  .howto ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .howto li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 14px; border-radius: 14px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 13px; line-height: 1.45; color: var(--dim); }
+  .howto li b { color: var(--ink); }
+  .howto li .ic { flex: none; height: 22px; width: 22px; margin-top: 1px; }
+  body.tv .howto { max-width: 560px; } body.tv .howto li { font-size: 16px; }
   .settings div { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); min-height: 52px; }
   .settings span { flex: 1; font-weight: 600; }
   .settings b { min-width: 48px; text-align: center; font: 800 18px var(--display); }
@@ -359,7 +378,7 @@
   /* turn summary: who got the card, who stole it, whose steal missed */
   #summary { inset: 0; margin: auto; width: min(86vw, 340px); height: fit-content; text-align: center; padding: 18px 20px 20px; border-radius: 26px; cursor: pointer;
     background: linear-gradient(160deg, #2c2545f2, #14111ff2); box-shadow: 0 0 0 2px var(--c), 0 0 70px -10px var(--c), 0 40px 80px -20px #000;
-    backdrop-filter: blur(10px); animation: summary 6.6s cubic-bezier(.3,1.6,.5,1) forwards; --c: var(--accent2); }
+    backdrop-filter: blur(10px); animation: summary 4s cubic-bezier(.3,1.6,.5,1) forwards; --c: var(--accent2); }
   #summary.ok { --c: var(--ok); } #summary.bad { --c: var(--bad); } #summary.stolen { --c: var(--gold); }
   #summary .art { width: 120px; height: 120px; margin: 0 auto; border-radius: 14px; background: #221d33 center / cover; position: relative; box-shadow: 0 14px 30px -10px #000; }
   #summary .art .yr { font-size: 18px; bottom: -14px; }
@@ -441,7 +460,7 @@
     body:not(.tv) .avatars { grid-template-columns: repeat(8, 1fr); flex: none !important; overflow: visible; -webkit-mask: none; mask: none; margin-bottom: 10px; }
     body:not(.tv) #menu .btn, body:not(.tv) #form .btn { display: block; }
     /* big monitors: scale the whole game up (like TV mode) instead of leaving it small in the middle */
-    body:not(.tv) main:has(#game:not(.hidden)) { zoom: var(--zd, 1); height: calc(100dvh / var(--zd, 1)); padding-bottom: 104px; display: flex; flex-direction: column; }
+    body:not(.tv) main:has(#game:not(.hidden)) { zoom: var(--zd, 1); height: calc(100dvh / var(--zd, 1)); padding-bottom: 24px; display: flex; flex-direction: column; }
     body:not(.tv):has(#game:not(.hidden)) .actions { zoom: var(--zd, 1); }
     body:not(.tv) #game:not(.hidden) { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 30%) 1fr; grid-template-rows: auto 1fr; column-gap: 56px; }
     body:not(.tv) #game > .top, body:not(.tv) #game > .players { grid-column: 1 / -1; }
@@ -451,7 +470,7 @@
     body:not(.tv) .year { font-size: 60px; } body:not(.tv) .np-title { font-size: 24px; } body:not(.tv) .np-artist { font-size: 17px; }
     body:not(.tv) .status { font-size: 17px; }
     body:not(.tv) .board { min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-right: 8px; }
-    body:not(.tv) .tl { margin: 0; padding: 34px 6px 18px; scrollbar-width: thin; }
+    body:not(.tv) .tl { margin: 0; padding: 34px 6px 18px; }
     body:not(.tv) .tcard .t { font-size: 14px; margin-top: 20px; } body:not(.tv) .tcard .a { font-size: 12px; }
     body:not(.tv) .yr { font-size: 16px; }
     body:not(.tv) .slot { width: 44px; } body:not(.tv) .slot.pickable { width: 64px; } body:not(.tv) .rng { font-size: 10px; } body:not(.tv) .rng b { font-size: 14px; }
@@ -513,6 +532,7 @@
       <div id="settings"></div>
       <p class="note hidden" id="lobbyMsg"></p>
       <p class="wait hidden" id="hostWait"></p>
+      <div class="howto" id="howto"></div>
       <div class="reacts"></div>
     </div>
   </section>
@@ -1053,13 +1073,15 @@
     const { phase, players, turn, you, result } = state, me = players[you] ?? WATCHER, mine = turn === you;
     const active = { ...players[turn], name: esc(players[turn].name) }, thief = esc(result?.thief ?? '');
     const secs = Math.max(0, Math.ceil((stealDeadline - Date.now()) / 1000));
+    // the steal window ends as soon as everyone who can steal has stolen or passed: say who that still is
+    const waitingOn = () => state.players.filter((p, i) => i !== state.turn && i !== state.you && !p.acted && p.tokens > 0 && p.online !== false).map(p => esc(p.name)).join(', ');
     const psecs = Math.max(0, Math.ceil((placeDeadline - Date.now()) / 1000));
     return {
       loading: 'Digging through the crates…',
       guess: mine ? `Your turn! Tap the gap where this song belongs · ${psecs}s` : `${active.name} is placing the song… ${psecs}s`,
-      steal: mine ? `Locked in. Others can steal… ${secs}s`
-        : me.tokens > 0 && !me.acted ? `Is ${active.name} wrong? Pick another gap to steal it (1 ${icon('coin')}), or pass · ${secs}s`
-        : `Waiting for steals… ${secs}s`,
+      steal: mine ? `Locked in. Waiting for ${waitingOn() || 'steals'}… ${secs}s`
+        : me.tokens > 0 && !me.acted ? `Is ${active.name} wrong? Pick another gap to steal it (1 ${icon('mask')}), or pass · ${secs}s`
+        : `Waiting for ${waitingOn() || 'steals'}… ${secs}s`,
       reveal: result?.timeout && !result?.thief ? `${active.name} ran out of time ${icon('cross')}` : result?.thief ? `${active.name} ${result.timeout ? 'ran out of time' : 'missed'}. ${thief} stole it! ${icon('mask')}` : `${active.name} ${result?.ok ? `nailed it ${icon('check')}` : `missed ${icon('cross')}`}`,
       over: `${icon('trophy')} ${esc(winners().map(p => p.name).join(' & '))} wins!`,
     }[phase];
@@ -1069,7 +1091,17 @@
     <div class="t" dir="auto">${esc(s.title)}</div><div class="a" dir="auto">${esc(s.artist)}</div></div>`;
   const miniRecord = `<span class="mini"><span class="vinyl"><span class="label mystery"><span>?</span></span></span><span class="sheen"></span></span>`;
 
+  const deskMQ = matchMedia('(min-width: 900px)');
+  const placeActions = () => {
+    const a = document.querySelector('.actions'), inline = deskMQ.matches && !tvMode && !!state && state.phase !== 'lobby';
+    if (inline && a.previousElementSibling !== $('tl')) $('tl').after(a);
+    if (!inline && a.parentElement !== document.body) $('fx').after(a);
+    a.classList.toggle('inline', inline);
+  };
+  deskMQ.onchange = placeActions;
   function render() {
+    placeActions();
+    requestAnimationFrame(() => edgeFades()); // after this render's layout: which timelines overflow now
     const { phase, players, you, turn, current, result, win, code } = state;
     const entered = phase !== prev.phase || turn !== prev.turn; // a new step started: run effects once
     if (entered) pick = null;
@@ -1084,6 +1116,7 @@
     if (phase === 'lobby') {
       if ($('roomCode').textContent !== code) $('roomCode').innerHTML = [...code].map(c => `<span>${c}</span>`).join(''); // don't replay the intro
       $('settings').innerHTML = settingsHtml(isHost);
+      $('howto').innerHTML = howtoHtml();
       showDancers(tvMode);
       const rosterHtml = players.map((p, i) => `<div><img class="fig" style="animation-delay:${-i * .4}s" src="${sprite(p.avatar)}" alt="">${i === 0 ? icon('crown') + ' ' : ''}${esc(p.name)}</div>`).join('');
       if ($('roster').dataset.html !== rosterHtml) $('roster').innerHTML = $('roster').dataset.html = rosterHtml; // don't replay the pop-in on every update
@@ -1135,8 +1168,8 @@
       const heads = who.map(w => avatar(w.p, win)).join('') + (steal ? icon('mask') : '');
       const key = `${i}:${names}:${tone}`, fresh = !shownGhosts.has(key) ? 'fresh' : '';
       seenGhosts.add(key);
-      return `<${mine ? `button data-i="${i}"` : 'div'} class="tcard ghost ${tone} ${fresh}"><div class="cover">${miniRecord}<span class="heads">${heads}</span><span class="yr">?</span></div>
-        <div class="t">${mine ? (placing ? 'Your pick' : 'Your steal') : esc(names) + (steal ? ' steal' : "'s pick")}</div><div class="a">${range(i)}</div></${mine ? 'button' : 'div'}>`;
+      return `<${mine ? `button data-i="${i}"` : 'div'} class="tcard ghost ${tone} ${fresh}"><div class="cover">${miniRecord}<span class="heads">${heads}</span><span class="yr">?</span>${mine ? '<span class="undo" aria-hidden="true">×</span>' : ''}</div>
+        <div class="t">${mine ? (placing ? 'Your pick' : 'Your steal') : esc(names) + (steal ? ' steal' : "'s pick")}</div><div class="a">${mine ? 'tap to undo' : range(i)}</div></${mine ? 'button' : 'div'}>`;
     };
     let h = '';
     const seenGhosts = new Set();
@@ -1157,18 +1190,18 @@
       <div class="who">${avatar(p, win)}<span>${i === you ? 'You' : esc(p.name)}</span></div>
       <div class="strip">${i === turn && phase !== 'over' ? `<span class="placing">${mine ? 'Your turn' : 'Their turn'} · timeline above</span>`
         : p.cards.map(s => `<div class="chip"><i style="${art(s)}"></i><b>${s.year}</b></div>`).join('')}</div>
-      <div class="score"><b>${p.cards.length}<small>/${win}</small></b><span>${icon('coin')} ${p.tokens}</span></div></div>`).join('');
+      <div class="score"><b>${p.cards.length}<small>/${win}</small></b><span title="Steals left">${icon('mask')} ${p.tokens}</span></div></div>`).join('');
 
     $('lockBtn').classList.toggle('hidden', !((placing || canSteal) && pick !== null));
-    if (pick !== null) $('lockBtn').innerHTML = placing ? `Lock in · ${range(pick)}` : `Steal · ${range(pick)} · 1 ${icon('coin')}`;
+    if (pick !== null) $('lockBtn').innerHTML = placing ? `Lock in · ${range(pick)}` : `Steal · ${range(pick)} · 1 ${icon('mask')}`;
     $('passBtn').classList.toggle('hidden', !canSteal);
-    if (canSteal) $('passBtn').innerHTML = `Not stealing · keep my ${icon('coin')}<small>Speeds up the round for everyone</small>`;
+    if (canSteal) $('passBtn').innerHTML = `Pass · save my steal ${icon('mask')}<small>Speeds up the round for everyone</small>`;
 
     // one-shot effects when a step starts
     if (entered) {
-      $('barWrap').classList.toggle('hidden', phase !== 'steal' && phase !== 'guess' && phase !== 'reveal');
-      if (phase === 'steal' || phase === 'guess' || phase === 'reveal') { // reveal: time until the next song
-        const bar = $('bar'), left = { steal: state.stealLeft, guess: state.placeLeft, reveal: state.revealLeft }[phase] ?? 0;
+      $('barWrap').classList.toggle('hidden', phase !== 'steal' && phase !== 'guess');
+      if (phase === 'steal' || phase === 'guess') {
+        const bar = $('bar'), left = phase === 'steal' ? state.stealLeft : state.placeLeft;
         bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)'; bar.offsetWidth;
         bar.style.transition = `transform ${left}ms linear`; bar.style.transform = 'scaleX(0)';
       }
@@ -1195,6 +1228,14 @@
   // rules panel. The server clamps values, the disabled buttons just show where the limits are.
   const RULE_UI = [['win', 'Cards to win', v => v, 1, 3, 20], ['tokens', 'Steals each', v => v || 'Off', 1, 0, 10], ['steal', 'Time to steal', v => `${v}s`, 5, 5, 60], ['place', 'Time to place', v => `${v}s`, 5, 10, 60]];
   const MUSIC = [['mix', 'Mix'], ['intl', 'Global'], ['he', 'Israeli']];
+  const howtoHtml = () => {
+    const { win, tokens, place, steal } = state.settings;
+    return `<p class="kicker">How to play</p><ol>
+      <li>${icon('note')}<span><b>A song plays</b> for everyone. Guess what year it's from.</span></li>
+      <li>${icon('vinyl')}<span><b>On your turn</b>, drop it into your timeline: before, between or after your years. You have ${place}s.</span></li>
+      ${tokens ? `<li>${icon('mask')}<span><b>Think they're wrong?</b> Steal: bet on another gap within ${steal}s. If they're wrong and you're right, the card is yours. You get ${tokens} steal${tokens > 1 ? 's' : ''}, so pass when you're not sure.</span></li>` : ''}
+      <li>${icon('trophy')}<span><b>First to ${win} cards</b> wins.</span></li></ol>`;
+  };
   const settingsHtml = edit => `<div class="settings"><div><span>Songs</span>${edit
       ? `<span class="seg">${MUSIC.map(([k, l]) => `<button data-music="${k}" class="${state.settings.music === k ? 'on' : ''}">${l}</button>`).join('')}</span>`
       : `<b class="val">${MUSIC.find(([k]) => k === state.settings.music)?.[1] ?? 'Mix'}</b>`}</div>${RULE_UI.map(([k, label, fmt, step, min, max]) => {
@@ -1306,7 +1347,7 @@
     el.hidePopover?.(); el.showPopover?.();
     el.getAnimations().forEach(a => (a.currentTime = 0));
     clearTimeout(summaryTimer);
-    summaryTimer = setTimeout(() => el.hidePopover?.(), 6600);
+    summaryTimer = setTimeout(() => el.hidePopover?.(), 4000);
   }
   $('summary').onclick = () => $('summary').hidePopover?.();
 
@@ -1415,6 +1456,7 @@
     showDancers(false);
     for (const s of ['join', 'lobby', 'game']) $(s).classList.toggle('hidden', s !== 'join');
     document.querySelectorAll('.actions .btn').forEach(b => b.classList.add('hidden'));
+    placeActions();
     $('artbg').classList.remove('on');
     $('code').value = '';
     showForm(null);
@@ -1478,11 +1520,20 @@
   if (/^(localhost|127\.|\[::1\])/.test(location.hostname)) $('localWarn').classList.remove('hidden');
   $('track').onclick = e => {
     const i = e.target.closest('[data-i]')?.dataset.i;
-    if (i == null || +i === pick) return;
+    if (i == null) return;
+    if (+i === pick) { pick = null; return render(); } // tapping your own pick again takes it back
     pick = +i;
     render();
     document.querySelector('button.tcard.ghost')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   };
+  const edgeFade = el => {
+    const more = el.scrollWidth - el.clientWidth, x = Math.abs(el.scrollLeft);
+    el.style.setProperty('--fl', more > 2 && x > 2 ? '48px' : '0px');
+    el.style.setProperty('--fr', more > 2 && x < more - 2 ? '48px' : '0px');
+  };
+  const edgeFades = () => document.querySelectorAll('.tl, .strip').forEach(edgeFade);
+  addEventListener('scroll', e => e.target.matches?.('.tl, .strip') && edgeFade(e.target), true);
+  addEventListener('resize', edgeFades);
   // mouse: drag a timeline sideways like on a phone, and the wheel scrolls it sideways too.
   // A drag doesn't count as a click, so it never picks a gap by accident.
   let dragScroll = null, dragged = false;

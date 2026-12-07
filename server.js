@@ -18,7 +18,7 @@ const PORT = process.env.PORT || 3000;
 const load = (file, he) => JSON.parse(readFileSync(new URL(file, import.meta.url)))
   .map(([artist, title, year, id, country]) => ({ artist, title, year, he, id, country }));
 const POOLS = { intl: load('./songs.json', false), he: load('./songs-he.json', true) };
-const REVEAL = +process.env.REVEAL || 9000; // ms the turn summary stays up before the next song
+const REVEAL = +process.env.REVEAL || 4000; // ms the turn summary stays up before the next song
 const COUNTDOWN = +(process.env.COUNTDOWN ?? 4000); // ms of 3-2-1-go before the first song of a game
 POOLS.mix = [...POOLS.intl, ...POOLS.he];
 const rooms = new Map();
@@ -150,6 +150,9 @@ function resolve(room) {
     const run = room.run;
     room.revealEnds = Date.now() + REVEAL;
     room.timer = setTimeout(() => room.phase === 'reveal' && room.run === run && advance(room), REVEAL);
+    // look up the next player's song while the summary shows, so it starts the moment the summary ends
+    const next = room.players[(room.turn + 1) % room.players.length];
+    room.prefetch = { player: next, song: draw(room, new Set(next.cards.map(c => c.year))) };
   }
   broadcast(room);
 }
@@ -169,8 +172,10 @@ async function nextSong(room) {
   room.acted = new Set();
   room.phase = 'loading';
   broadcast(room);
-  const active = room.players[room.turn];
-  const song = await draw(room, new Set(active?.cards.map(c => c.year)));
+  const active = room.players[room.turn], pre = room.prefetch;
+  room.prefetch = null;
+  let song = pre?.player === active ? await pre.song : undefined; // players may have left meanwhile: then draw fresh
+  if (song === undefined) song = await draw(room, new Set(active?.cards.map(c => c.year)));
   if (room.run !== run || room.phase !== 'loading') return;
   const wait = (room.startEnds ?? 0) - Date.now(); // a new game: the first song waits for the countdown to finish
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
@@ -199,7 +204,7 @@ function place(room, index) {
 // starting cards also need cover art, so look them up like any other song
 async function startGame(room) {
   const run = room.run = (room.run ?? 0) + 1;
-  Object.assign(room, { votes: new Set(), phase: 'loading', turn: 0, current: null, result: null, guess: null, steals: [], acted: new Set() });
+  Object.assign(room, { votes: new Set(), phase: 'loading', turn: 0, current: null, result: null, guess: null, steals: [], acted: new Set(), prefetch: null });
   room.startEnds = Date.now() + COUNTDOWN; // everyone sees the same 3-2-1 while the cards are dealt
   room.deck = shuffle([...POOLS[room.settings.music]]);
   for (const p of room.players) { p.cards = []; p.tokens = room.settings.tokens; }
