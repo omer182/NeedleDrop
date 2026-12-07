@@ -793,7 +793,7 @@
   let myAvatar = FIGS[session()?.avatar] ? session().avatar : FIG_IDS[Math.random() * FIG_IDS.length | 0];
   const join = (name, room) => send({ t: 'join', name, room, id: deviceId, avatar: myAvatar });
 
-  let ws, state, prev = {}, pick = null, stealDeadline = 0;
+  let ws, state, prev = {}, pick = null, stealDeadline = 0, placeDeadline = 0, autoLocked = false;
   let shownGhosts = new Set(); // pick/steal cards already on screen: they don't replay their pop-in on re-render
   let tvMode = false; // this screen is the room's TV: watches and plays the music, isn't a player
   const WATCHER = { name: '', cards: [], tokens: 0, acted: true }; // stands in for 'me' on the TV
@@ -811,6 +811,36 @@
   const audio = new Audio();
   audio.preload = 'auto';
   // volume (desktop slider), remembered per browser; the scratch deck follows it too
+  // fade the song out when the round moves on, instead of cutting it off (iPhones ignore volume: it just stops)
+  const userVol = () => +(localStorage.vol ?? 1);
+  let fadeT = null, fading = null, nextSrc = null;
+  const fadeOut = (ms = 750) => {
+    if (fading) return fading;
+    if (audio.paused || !audio.src || audio.src === SILENT) return Promise.resolve();
+    const from = audio.volume, t0 = performance.now();
+    return (fading = new Promise(done => {
+      fadeT = setInterval(() => {
+        const k = Math.min(1, (performance.now() - t0) / ms);
+        audio.volume = from * (1 - k) ** 2;
+        if (k === 1) { cancelFade(); audio.pause(); done(); }
+      }, 30);
+    }));
+  };
+  const cancelFade = () => { clearInterval(fadeT); fadeT = null; fading = null; audio.volume = userVol(); };
+  // switch to a new song: let the old one fade out first, then start the new one (unless it changed again meanwhile)
+  const playSong = url => {
+    if (nextSrc === url) return;
+    nextSrc = url;
+    fadeOut().then(() => {
+      if (nextSrc !== url) return;
+      nextSrc = null;
+      stopScratch();
+      cancelFade();
+      audio.src = url;
+      scratchPrep(url);
+      audio.play().then(() => $('tvSound').classList.add('hidden'), () => $('tvSound').classList.remove('hidden')); // blocked until a tap
+    });
+  };
   const setVolume = v => {
     audio.volume = v;
     if (scr.gain) scr.gain.gain.value = v;
@@ -970,6 +1000,7 @@
       }
       state = m;
       stealDeadline = Date.now() + m.stealLeft; // count down locally; phone clocks can't be trusted
+      placeDeadline = Date.now() + (m.placeLeft ?? 0);
       tvMode = m.you === -1;
       document.body.classList.toggle('tv', tvMode);
       document.body.classList.toggle('remote', m.tv && !tvMode);
@@ -1005,13 +1036,14 @@
     const { phase, players, turn, you, result } = state, me = players[you] ?? WATCHER, mine = turn === you;
     const active = { ...players[turn], name: esc(players[turn].name) }, thief = esc(result?.thief ?? '');
     const secs = Math.max(0, Math.ceil((stealDeadline - Date.now()) / 1000));
+    const psecs = Math.max(0, Math.ceil((placeDeadline - Date.now()) / 1000));
     return {
       loading: 'Digging through the crates…',
-      guess: mine ? 'Your turn! Tap the gap where this song belongs' : `${active.name} is placing the song…`,
+      guess: mine ? `Your turn! Tap the gap where this song belongs · ${psecs}s` : `${active.name} is placing the song… ${psecs}s`,
       steal: mine ? `Locked in. Others can steal… ${secs}s`
         : me.tokens > 0 && !me.acted ? `Is ${active.name} wrong? Pick another gap to steal it (1 ${icon('coin')}) · ${secs}s`
         : `Waiting for steals… ${secs}s`,
-      reveal: result?.thief ? `${active.name} missed. ${thief} stole it! ${icon('mask')}` : `${active.name} ${result?.ok ? `nailed it ${icon('check')}` : `missed ${icon('cross')}`}`,
+      reveal: result?.timeout && !result?.thief ? `${active.name} ran out of time ${icon('cross')}` : result?.thief ? `${active.name} ${result.timeout ? 'ran out of time' : 'missed'}. ${thief} stole it! ${icon('mask')}` : `${active.name} ${result?.ok ? `nailed it ${icon('check')}` : `missed ${icon('cross')}`}`,
       over: `${icon('trophy')} ${esc(winners().map(p => p.name).join(' & '))} wins!`,
     }[phase];
   }
@@ -1050,13 +1082,8 @@
     $('roomTag').textContent = `ROOM ${code}`;
 
     // song: it plays on every phone, whoever's turn it is. With a TV in the room only the TV plays it.
-    if (!current || (state.tv && !tvMode)) { audio.pause(); stopScratch(); $('tvSound').classList.add('hidden'); }
-    else if (audio.src !== current.preview) {
-      stopScratch();
-      audio.src = current.preview;
-      scratchPrep(audio.src);
-      audio.play().then(() => $('tvSound').classList.add('hidden'), () => $('tvSound').classList.remove('hidden')); // blocked until a tap
-    }
+    if (!current || (state.tv && !tvMode)) { nextSrc = null; fadeOut(); stopScratch(); $('tvSound').classList.add('hidden'); }
+    else if (audio.src !== current.preview) playSong(current.preview);
 
     // record label + ambient cover only once the answer is out
     const label = $('label');
@@ -1122,12 +1149,13 @@
 
     // one-shot effects when a step starts
     if (entered) {
-      $('barWrap').classList.toggle('hidden', phase !== 'steal');
-      if (phase === 'steal') {
-        const bar = $('bar');
+      $('barWrap').classList.toggle('hidden', phase !== 'steal' && phase !== 'guess');
+      if (phase === 'steal' || phase === 'guess') {
+        const bar = $('bar'), left = phase === 'steal' ? state.stealLeft : state.placeLeft;
         bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)'; bar.offsetWidth;
-        bar.style.transition = `transform ${state.stealLeft}ms linear`; bar.style.transform = 'scaleX(0)';
+        bar.style.transition = `transform ${left}ms linear`; bar.style.transform = 'scaleX(0)';
       }
+      autoLocked = false;
       if (phase === 'guess' && mine) navigator.vibrate?.(120);
       if (phase === 'guess') { const tl = $('tl'); tl.scrollLeft = (tl.scrollWidth - tl.clientWidth) / 2; }
       if (revealed) {
@@ -1146,7 +1174,7 @@
   }
 
   // rules panel. The server clamps values, the disabled buttons just show where the limits are.
-  const RULE_UI = [['win', 'Cards to win', v => v, 1, 3, 20], ['tokens', 'Steals each', v => v || 'Off', 1, 0, 10], ['steal', 'Time to steal', v => `${v}s`, 5, 5, 60]];
+  const RULE_UI = [['win', 'Cards to win', v => v, 1, 3, 20], ['tokens', 'Steals each', v => v || 'Off', 1, 0, 10], ['steal', 'Time to steal', v => `${v}s`, 5, 5, 60], ['place', 'Time to place', v => `${v}s`, 5, 10, 60]];
   const MUSIC = [['mix', 'Mix'], ['intl', 'Global'], ['he', 'Israeli']];
   const settingsHtml = edit => `<div class="settings"><div><span>Songs</span>${edit
       ? `<span class="seg">${MUSIC.map(([k, l]) => `<button data-music="${k}" class="${state.settings.music === k ? 'on' : ''}">${l}</button>`).join('')}</span>`
@@ -1219,8 +1247,8 @@
     const cards = n => players.find(p => p.name === n)?.cards.length ?? 0;
     let cls, head, sub;
     if (r.ok) { cls = 'ok'; head = `${who(pl)} nailed it! ${icon('check')}`; sub = `+1 card · ${cards(pl)}/${state.win}`; }
-    else if (r.thief) { cls = 'stolen'; head = `${who(r.thief)} stole it! ${icon('mask')}`; sub = `${who(pl)} missed · ${who(r.thief)} now ${who(r.thief) === 'You' ? 'have' : 'has'} ${cards(r.thief)}/${state.win}`; }
-    else { cls = 'bad'; head = `${who(pl)} missed ${icon('cross')}`; sub = (r.stealers ?? []).length ? 'Nobody got it' : 'Nobody gets the card'; }
+    else if (r.thief) { cls = 'stolen'; head = `${who(r.thief)} stole it! ${icon('mask')}`; sub = `${who(pl)} ${r.timeout ? 'ran out of time' : 'missed'} · ${who(r.thief)} now ${who(r.thief) === 'You' ? 'have' : 'has'} ${cards(r.thief)}/${state.win}`; }
+    else { cls = 'bad'; head = `${who(pl)} ${r.timeout ? 'ran out of time' : 'missed'} ${icon('cross')}`; sub = (r.stealers ?? []).length ? 'Nobody got it' : 'Nobody gets the card'; }
     const tries = (r.stealers ?? []).filter(t => t.name !== r.thief)
       .map(t => `<li class="${t.ok ? 'hit' : 'miss'}">${face(t.name)}${who(t.name)}${t.ok ? ' had it right too' : "'s steal missed"}</li>`).join('');
     const el = $('summary');
@@ -1434,7 +1462,14 @@
     el.scrollLeft += e.deltaY;
     e.preventDefault();
   }, { passive: false });
-  setInterval(() => state?.phase === 'steal' && ($('status').innerHTML = statusText()), 500);
+  setInterval(() => {
+    if (state?.phase !== 'steal' && state?.phase !== 'guess') return;
+    $('status').innerHTML = statusText();
+    if (state.phase === 'guess' && state.turn === state.you && pick !== null && !autoLocked && Date.now() > placeDeadline - 800) {
+      autoLocked = true;
+      send({ t: 'place', index: pick });
+    }
+  }, 250);
   connect();
 </script>
 </body>

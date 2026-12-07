@@ -61,7 +61,8 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 - **International, Israeli or both:** the host picks the song list (Mix, Global or Israeli) in the lobby.
 - **Turn summary:** after every drop, a card shows the song and year and who won it: nailed it, missed, or stolen (and whose steals missed).
 - **Fair draws:** you're never dealt a song from a year that's already on your timeline, so a drop is never a tie.
-- **Rules you can tweak:** the host sets the cards needed to win, the steals per player and the steal timer.
+- **Rules you can tweak:** the host sets the cards needed to win, the steals per player, the time to place and the steal timer.
+- **Smooth song changes and a volume slider:** the old song fades out before the next one starts; on a computer there's a volume slider under the record.
 - **Turntable with scratching:** tap the record to play or pause, and drag it to scratch like a DJ, forwards or backwards.
 - **Pixel-art musician avatars**, live reactions that fly across every screen, a whose-turn popup and a winner celebration with a vote for another round.
 - **Fits the screen:** on a phone the record, your timeline and everyone else's fit on one screen; on a desktop browser it spreads out into two big columns.
@@ -87,9 +88,9 @@ The server also prints its LAN address (e.g. `http://192.168.1.20:3000`) for pho
 
 1. **Host**: open the site and tap **Host a game**. For TV mode, open it on the TV/laptop and pick **TV mode**; it shows the room code and a QR code.
 2. **Join**: everyone scans the QR, opens the invite link (`/?room=CODE`), or types the 4-letter code. Pick a name and an avatar.
-3. **Rules** (host, in the lobby): songs (Mix, Global or Israeli), cards to win (3 to 20, default 10), steals per player (0 to 10, default 3; 0 turns stealing off) and the steal timer (5 to 60 seconds, default 15).
+3. **Rules** (host, in the lobby): songs (Mix, Global or Israeli), cards to win (3 to 20, default 10), steals per player (0 to 10, default 3; 0 turns stealing off) the time to place (10 to 60 seconds, default 20) and the steal timer (5 to 60 seconds, default 10).
 4. **Start**: everyone gets one card with its year showing, to anchor their timeline.
-5. **Each turn**: a song plays on every phone (in TV mode, on the TV). On iPhones the first tap anywhere turns the sound on. The active player drops it into their timeline, before, between or after the years they already have.
+5. **Each turn**: a song plays on every phone (in TV mode, on the TV). On iPhones the first tap anywhere turns the sound on. The active player drops it into their timeline, before, between or after the years they already have. A spot they picked but didn't lock in is locked in for them when time runs out; with no spot picked the turn is a miss.
 6. **Steal window**: everyone else can spend a coin to bet on a different spot, or pass. The first stealer with the right spot takes the card.
 7. **Reveal**: a turn summary shows the song, its year and who got the card. If nobody did, it's discarded.
 8. First to the target wins (or the most cards if the deck runs out). Everyone votes **in** for another round, and the host starts it.

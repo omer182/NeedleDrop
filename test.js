@@ -118,7 +118,7 @@ try {
   assert.match((await yy.until(m => m.error)).error, /Only the host/);
   x.send({ t: 'settings', tokens: 5, steal: 99, win: 'lots' });
   const set = await yy.until(m => m.settings?.tokens === 5);
-  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60, music: 'mix' }, 'clamped, junk ignored');
+  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60, place: 20, music: 'mix' }, 'clamped, junk ignored');
   x.send({ settings: 1, t: 'settings', music: 'k-pop' });
   x.send({ t: 'settings', music: 'he' }); // Israeli songs only
   assert.equal((await yy.until(m => m.settings?.music !== 'mix')).settings.music, 'he', 'song pool setting, junk ignored');
@@ -160,6 +160,27 @@ try {
   await alive.open;
   alive.send({ t: 'join', name: 'Alive', id: 'alive' });
   await alive.until(m => m.phase === 'lobby');
+
+  // the active player runs out of time: the turn becomes a miss and the others get a free steal window
+  const t1 = player(), t2 = player();
+  await Promise.all([t1.open, t2.open]);
+  t1.send({ t: 'join', name: 'Slow', id: 'slow' });
+  const { code: tc } = await t1.until(m => m.phase === 'lobby');
+  t2.send({ t: 'join', name: 'Quick', room: tc, id: 'quick' });
+  await t1.until(m => m.players.length === 2);
+  t1.send({ t: 'settings', place: 1 }); // clamped to the 10s minimum
+  assert.equal((await t1.until(m => m.settings.place !== 20)).settings.place, 10);
+  t1.send({ t: 'start' });
+  const tg = await t1.until(m => m.phase === 'guess');
+  assert.ok(tg.placeLeft > 8000 && tg.placeLeft <= 10000, 'place countdown sent');
+  const ts = await t2.until(m => m.phase === 'steal');
+  assert.equal(ts.guess, null, 'no spot locked in');
+  t2.send({ t: 'steal', index: null });
+  const tr = await t1.until(m => m.phase === 'reveal');
+  assert.equal(tr.result.timeout, true);
+  assert.equal(tr.result.ok, false);
+  assert.equal(tr.players[0].cards.length, 1, 'a timed-out turn earns nothing');
+  t1.send({ t: 'leave' });
 
   const qr = await fetch(`http://localhost:${PORT}/qr?u=${encodeURIComponent('https://x.test/?room=ABCD')}`);
   assert.match(await qr.text(), /^<svg/);

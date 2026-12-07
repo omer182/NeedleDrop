@@ -8,7 +8,8 @@ import QRCode from 'qrcode';
 const RULES = {
   win: { def: +process.env.WIN || 10, min: 3, max: 20 }, // cards on your timeline to win (tests use WIN=1)
   tokens: { def: 3, min: 0, max: 10 }, // steals per player per game; 0 = no stealing
-  steal: { def: 15, min: 5, max: 60 }, // seconds the others get to steal after a placement
+  steal: { def: 10, min: 5, max: 60 }, // seconds the others get to steal after a placement
+  place: { def: 20, min: 10, max: 60 }, // seconds the active player gets to lock in a spot
 };
 // which songs to deal: international hits, Israeli hits, or both shuffled together
 const MUSIC = ['mix', 'intl', 'he'];
@@ -104,7 +105,8 @@ function broadcast(room) {
   const cur = current && (hidden ? { preview: current.preview } : current);
   const steals = room.steals?.map(s => ({ name: s.player.name, index: s.index }));
   const stealLeft = phase === 'steal' ? room.stealEnds - Date.now() : 0;
-  const msg = { code, phase, turn, win: room.settings.win, settings: room.settings, players, current: cur, result, guess, steals, stealLeft, tv: !!room.screens };
+  const placeLeft = phase === 'guess' ? room.placeEnds - Date.now() : 0;
+  const msg = { code, phase, turn, win: room.settings.win, settings: room.settings, players, current: cur, result, guess, steals, stealLeft, placeLeft, tv: !!room.screens };
   room.players.forEach((p, you) => p.ws.readyState === 1 && p.ws.send(JSON.stringify({ ...msg, you })));
   for (const s of room.screens ?? []) if (s.readyState === 1) s.send(JSON.stringify({ ...msg, you: -1 })); // TV = watcher, not a player
 }
@@ -128,7 +130,7 @@ function resolve(room) {
   clearTimeout(room.timer);
   const active = room.players[room.turn], song = room.current, y = song.year;
   const fits = (cards, i) => (i === 0 || cards[i - 1].year <= y) && (i === cards.length || y <= cards[i].year);
-  const ok = fits(active.cards, room.guess);
+  const ok = room.guess != null && fits(active.cards, room.guess); // null = ran out of time
   // for the turn summary: every steal attempt and whether its spot was right
   const stealers = room.steals.map(s => ({ name: s.player.name, ok: fits(active.cards, s.index) }));
   // first stealer (in order of stealing) with a correct spot takes the card into their own timeline
@@ -138,7 +140,7 @@ function resolve(room) {
     const i = thief.cards.findIndex(c => c.year > y);
     thief.cards.splice(i < 0 ? thief.cards.length : i, 0, song);
   }
-  room.result = { ok, index: room.guess, thief: thief?.name ?? null, player: active.name, stealers };
+  room.result = { ok, index: room.guess, thief: thief?.name ?? null, player: active.name, stealers, timeout: room.guess == null };
   room.phase = room.players.some(p => p.cards.length >= room.settings.win) ? 'over' : 'reveal';
   broadcast(room);
 }
@@ -158,6 +160,22 @@ async function nextSong(room) {
   if (room.run !== run || room.phase !== 'loading') return;
   room.current = song;
   room.phase = song ? 'guess' : 'over'; // deck ran out: most cards wins
+  if (song) { // the active player has `place` seconds; a second of grace covers the network
+    room.placeEnds = Date.now() + room.settings.place * 1000;
+    room.timer = setTimeout(() => room.phase === 'guess' && room.run === run && place(room, null), room.settings.place * 1000 + 1000);
+  }
+  broadcast(room);
+}
+
+// lock in the active player's spot (null = time ran out: a miss) and open the steal window
+function place(room, index) {
+  clearTimeout(room.timer);
+  room.guess = index;
+  room.phase = 'steal';
+  if (allActed(room)) return resolve(room); // nobody can steal (solo, out of tokens, offline)
+  const ms = room.settings.steal * 1000;
+  room.stealEnds = Date.now() + ms;
+  room.timer = setTimeout(() => resolve(room), ms);
   broadcast(room);
 }
 
@@ -275,13 +293,7 @@ wss.on('connection', ws => {
     }
 
     if (m.t === 'place' && room.phase === 'guess' && room.players[room.turn] === me) {
-      room.guess = Math.max(0, Math.min(me.cards.length, m.index | 0));
-      room.phase = 'steal';
-      if (allActed(room)) return resolve(room); // nobody can steal (solo, out of tokens, offline)
-      const ms = room.settings.steal * 1000;
-      room.stealEnds = Date.now() + ms;
-      room.timer = setTimeout(() => resolve(room), ms);
-      broadcast(room);
+      return place(room, Math.max(0, Math.min(me.cards.length, m.index | 0)));
     }
 
     // live reactions: relayed straight to every phone + TV, not part of the game state
