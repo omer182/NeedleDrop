@@ -18,6 +18,7 @@ const PORT = process.env.PORT || 3000;
 const load = (file, he) => JSON.parse(readFileSync(new URL(file, import.meta.url)))
   .map(([artist, title, year, id, country]) => ({ artist, title, year, he, id, country }));
 const POOLS = { intl: load('./songs.json', false), he: load('./songs-he.json', true) };
+const REVEAL = +process.env.REVEAL || 7000; // ms the turn summary stays up before the next song
 POOLS.mix = [...POOLS.intl, ...POOLS.he];
 const rooms = new Map();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -106,7 +107,8 @@ function broadcast(room) {
   const steals = room.steals?.map(s => ({ name: s.player.name, index: s.index }));
   const stealLeft = phase === 'steal' ? room.stealEnds - Date.now() : 0;
   const placeLeft = phase === 'guess' ? room.placeEnds - Date.now() : 0;
-  const msg = { code, phase, turn, win: room.settings.win, settings: room.settings, players, current: cur, result, guess, steals, stealLeft, placeLeft, tv: !!room.screens };
+  const revealLeft = phase === 'reveal' ? room.revealEnds - Date.now() : 0;
+  const msg = { code, phase, turn, win: room.settings.win, settings: room.settings, players, current: cur, result, guess, steals, stealLeft, placeLeft, revealLeft, tv: !!room.screens };
   room.players.forEach((p, you) => p.ws.readyState === 1 && p.ws.send(JSON.stringify({ ...msg, you })));
   for (const s of room.screens ?? []) if (s.readyState === 1) s.send(JSON.stringify({ ...msg, you: -1 })); // TV = watcher, not a player
 }
@@ -142,7 +144,17 @@ function resolve(room) {
   }
   room.result = { ok, index: room.guess, thief: thief?.name ?? null, player: active.name, stealers, timeout: room.guess == null };
   room.phase = room.players.some(p => p.cards.length >= room.settings.win) ? 'over' : 'reveal';
+  if (room.phase === 'reveal') { // everyone sees the summary for a moment, then the next song starts by itself
+    const run = room.run;
+    room.revealEnds = Date.now() + REVEAL;
+    room.timer = setTimeout(() => room.phase === 'reveal' && room.run === run && advance(room), REVEAL);
+  }
   broadcast(room);
+}
+
+function advance(room) {
+  room.turn = (room.turn + 1) % room.players.length;
+  nextSong(room);
 }
 
 // song lookups are async: `run` changes whenever the room moves on (new song, new game, room closed),
@@ -325,10 +337,7 @@ wss.on('connection', ws => {
       broadcast(room);
     }
 
-    if (m.t === 'next' && room.phase === 'reveal') {
-      room.turn = (room.turn + 1) % room.players.length;
-      nextSong(room);
-    }
+    if (m.t === 'next' && room.phase === 'reveal') advance(room); // older clients; the round now moves on by itself
 
     if (m.t === 'leave') {
       const r = room, leaver = me, i = r.players.indexOf(me), wasTurn = i === r.turn;

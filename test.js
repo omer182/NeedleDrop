@@ -57,6 +57,7 @@ try {
   b.send({ t: 'steal', index: 0 }); // same spot as Ann: rejected
   b.send({ t: 'steal', index: 1 }); // Ben bets after her card; he's the only one who can act, so it resolves now
   const r = await a.until(m => m.phase === 'reveal');
+  assert.ok(r.revealLeft > 0, 'reveal countdown sent: the next song starts by itself');
   const first = g.players[0].cards[0], y = r.current.year;
   assert.equal(r.result.ok, y <= first.year, 'placement judged by year');
   assert.equal(r.players[0].cards.length, r.result.ok ? 2 : 1);
@@ -180,6 +181,7 @@ try {
   assert.equal(tr.result.timeout, true);
   assert.equal(tr.result.ok, false);
   assert.equal(tr.players[0].cards.length, 1, 'a timed-out turn earns nothing');
+  assert.equal((await t2.until(m => m.phase === 'guess')).turn, 1, 'next round starts by itself after the summary');
   t1.send({ t: 'leave' });
 
   const qr = await fetch(`http://localhost:${PORT}/qr?u=${encodeURIComponent('https://x.test/?room=ABCD')}`);

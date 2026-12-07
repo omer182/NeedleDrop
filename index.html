@@ -557,7 +557,6 @@
   <button class="btn hidden" id="startBtn">Start game</button>
   <button class="btn ghost hidden" id="passBtn">Pass</button>
   <button class="btn hidden" id="lockBtn">Lock it in</button>
-  <button class="btn hidden" id="nextBtn">Next song</button>
 </div>
 
 <script>
@@ -1145,13 +1144,12 @@
     $('lockBtn').classList.toggle('hidden', !((placing || canSteal) && pick !== null));
     if (pick !== null) $('lockBtn').innerHTML = placing ? `Lock in · ${range(pick)}` : `Steal · ${range(pick)} · 1 ${icon('coin')}`;
     $('passBtn').classList.toggle('hidden', !canSteal);
-    $('nextBtn').classList.toggle('hidden', phase !== 'reveal');
 
     // one-shot effects when a step starts
     if (entered) {
-      $('barWrap').classList.toggle('hidden', phase !== 'steal' && phase !== 'guess');
-      if (phase === 'steal' || phase === 'guess') {
-        const bar = $('bar'), left = phase === 'steal' ? state.stealLeft : state.placeLeft;
+      $('barWrap').classList.toggle('hidden', phase !== 'steal' && phase !== 'guess' && phase !== 'reveal');
+      if (phase === 'steal' || phase === 'guess' || phase === 'reveal') { // reveal: time until the next song
+        const bar = $('bar'), left = { steal: state.stealLeft, guess: state.placeLeft, reveal: state.revealLeft }[phase] ?? 0;
         bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)'; bar.offsetWidth;
         bar.style.transition = `transform ${left}ms linear`; bar.style.transform = 'scaleX(0)';
       }
@@ -1318,7 +1316,6 @@
   $('tvIc').innerHTML = icon('tv');
   $('tvGo').innerHTML = icon('arrowR');
   $('backBtn').innerHTML = icon('arrowL') + 'Back';
-  $('nextBtn').innerHTML = 'Next song' + icon('arrowR');
   for (const el of document.querySelectorAll('[data-ic-mid]')) el.innerHTML = el.textContent.split('|').join(` ${icon(el.dataset.icMid)} `);
   let mode; // 'host' | 'join'
   // styled confirm/alert. buttons: [label, className, onClick]
@@ -1417,7 +1414,6 @@
   };
   $('code').onkeydown = $('name').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); }; // braces: returning false here would swallow every keystroke
   $('startBtn').onclick = () => send({ t: 'start' });
-  $('nextBtn').onclick = () => send({ t: 'next' });
   $('lockBtn').onclick = () => send({ t: state.phase === 'guess' ? 'place' : 'steal', index: pick });
   $('passBtn').onclick = () => send({ t: 'steal', index: null });
   // phones get the share sheet (WhatsApp etc.), computers get the link copied
