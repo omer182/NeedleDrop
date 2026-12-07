@@ -412,11 +412,13 @@
     body:not(.tv) main { max-width: 1440px; padding: 22px 40px 120px; }
     /* the start menu and join form stay a phone-width column, centred */
     body:not(.tv) main:has(#join:not(.hidden)) { max-width: 520px; padding: 14px 16px; }
-    body:not(.tv) main:has(#form:not(.hidden)) { max-width: 760px; }
+    body:not(.tv) main:has(#join:not(.hidden) #form:not(.hidden)) { max-width: 760px; }
     body:not(.tv) #form .field, body:not(.tv) #form .btn { max-width: 488px; margin-left: auto; margin-right: auto; }
     body:not(.tv) .avatars { grid-template-columns: repeat(8, 1fr); flex: none !important; overflow: visible; -webkit-mask: none; mask: none; margin-bottom: 10px; }
     body:not(.tv) #menu .btn, body:not(.tv) #form .btn { display: block; }
-    body:not(.tv) main:has(#game:not(.hidden)) { height: 100dvh; padding-bottom: 104px; display: flex; flex-direction: column; }
+    /* big monitors: scale the whole game up (like TV mode) instead of leaving it small in the middle */
+    body:not(.tv) main:has(#game:not(.hidden)) { zoom: var(--zd, 1); height: calc(100dvh / var(--zd, 1)); padding-bottom: 104px; display: flex; flex-direction: column; }
+    body:not(.tv):has(#game:not(.hidden)) .actions { zoom: var(--zd, 1); }
     body:not(.tv) #game:not(.hidden) { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 30%) 1fr; grid-template-rows: auto 1fr; column-gap: 56px; }
     body:not(.tv) #game > .top, body:not(.tv) #game > .players { grid-column: 1 / -1; }
     body:not(.tv) #game .players { margin: 0; padding: 4px 0 14px; flex-wrap: wrap; }
@@ -784,7 +786,10 @@
   let ws, state, prev = {}, pick = null, stealDeadline = 0;
   let tvMode = false; // this screen is the room's TV: watches and plays the music, isn't a player
   const WATCHER = { name: '', cards: [], tokens: 0, acted: true }; // stands in for 'me' on the TV
-  const fitTV = () => document.body.style.setProperty('--z', Math.max(1, Math.min(innerWidth / 1280, innerHeight / 760)).toFixed(2));
+  const fitTV = () => {
+    document.body.style.setProperty('--z', Math.max(1, Math.min(innerWidth / 1280, innerHeight / 760)).toFixed(2));
+    document.body.style.setProperty('--zd', Math.max(1, Math.min(innerWidth / 1440, innerHeight / 860)).toFixed(2)); // desktop game view
+  };
   addEventListener('resize', fitTV);
   fitTV();
   // sends wait in a short queue while the socket is (re)connecting, instead of throwing
