@@ -10,12 +10,16 @@ const RULES = {
   tokens: { def: 3, min: 0, max: 10 }, // steals per player per game; 0 = no stealing
   steal: { def: 15, min: 5, max: 60 }, // seconds the others get to steal after a placement
 };
-const defaults = () => Object.fromEntries(Object.entries(RULES).map(([k, r]) => [k, r.def]));
+// which songs to deal: international hits, Israeli hits, or both shuffled together
+const MUSIC = ['mix', 'intl', 'he'];
+const defaults = () => ({ ...Object.fromEntries(Object.entries(RULES).map(([k, r]) => [k, r.def])), music: 'mix' });
 const PORT = process.env.PORT || 3000;
-const SONGS = JSON.parse(readFileSync(new URL('./songs.json', import.meta.url)))
-  .map(([artist, title, year]) => ({ artist, title, year }));
-// ponytail: rooms live in memory forever; restart clears them. Add idle cleanup if this ever runs long-term.
+const load = (file, he) => JSON.parse(readFileSync(new URL(file, import.meta.url)))
+  .map(([artist, title, year, id, country]) => ({ artist, title, year, he, id, country }));
+const POOLS = { intl: load('./songs.json', false), he: load('./songs-he.json', true) };
+POOLS.mix = [...POOLS.intl, ...POOLS.he];
 const rooms = new Map();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -28,7 +32,7 @@ const server = http.createServer(async (req, res) => {
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   res.end(readFileSync(new URL('./index.html', import.meta.url)));
 });
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 4096 }); // game messages are tiny
 
 const shuffle = a => {
   for (let i = a.length - 1; i > 0; i--) {
@@ -38,19 +42,46 @@ const shuffle = a => {
   return a;
 };
 
-// 30s preview + cover art from the iTunes Search API (free, no key). Cached on the song object.
+// 30s preview + cover art from the iTunes Search API (free, no key). Cached on the song object, which every room shares.
+// Returns the song, null if iTunes has no preview for it, or undefined if iTunes couldn't be reached (try again later).
+// Israeli songs are pinned to a hand-checked iTunes track id (the Israeli store, where names come back in English and
+// a plain search often finds a later compilation), so they're fetched by id instead of searched.
 async function withPreview(song) {
   if (song.preview === undefined) {
-    const q = new URLSearchParams({ term: `${song.artist} ${song.title}`, entity: 'song', limit: '10' });
-    const res = await fetch(`https://itunes.apple.com/search?${q}`).catch(() => null);
-    if (!res?.ok) return null; // rate-limited / offline: skip this song, don't cache
-    const { results } = await res.json();
+    const country = song.country ?? (song.he ? 'IL' : 'US');
+    const q = song.id ? new URLSearchParams({ id: song.id, country })
+      : new URLSearchParams({ term: `${song.artist} ${song.title}`, entity: 'song', limit: '10', country });
+    const res = await fetch(`https://itunes.apple.com/${song.id ? 'lookup' : 'search'}?${q}`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+    if (!res?.ok) return undefined; // rate-limited / offline: don't cache
+    const { results = [] } = await res.json().catch(() => ({}));
     const artist = song.artist.toLowerCase();
-    const hit = results.find(r => r.previewUrl && r.artistName.toLowerCase().includes(artist));
+    const hit = results.find(r => r.previewUrl && (song.id || r.artistName.toLowerCase().includes(artist)));
     song.preview = hit?.previewUrl ?? null;
     song.art = hit?.artworkUrl100?.replace('100x100', '600x600');
   }
   return song.preview ? song : null;
+}
+
+// take the next playable song off the deck, skipping songs whose year is in `avoid` (the active player's timeline,
+// so a drop is never a tie). If every song left clashes, any song will do. iTunes hiccups are retried, not dealt away.
+async function draw(room, avoid = new Set()) {
+  let fails = 0;
+  while (room.deck.length) {
+    const deck = room.deck;
+    let i = deck.findLastIndex(s => !avoid.has(s.year) && s.preview !== null);
+    if (i < 0) i = deck.findLastIndex(s => s.preview !== null);
+    if (i < 0) return null;
+    const candidate = deck[i];
+    const song = await withPreview(candidate);
+    if (song === undefined) {
+      if (++fails > 6) return null;
+      await sleep(1000 * fails);
+      continue;
+    }
+    if (deck.includes(candidate)) deck.splice(deck.indexOf(candidate), 1);
+    if (song) return song;
+  }
+  return null;
 }
 
 const REACTS = ['fire', 'heart', 'laugh', 'skull', 'vinyl'];
@@ -80,6 +111,7 @@ function broadcast(room) {
 
 function closeRoom(r, closed) {
   clearTimeout(r.timer);
+  r.run = (r.run ?? 0) + 1; // stop any song lookup still running for it
   rooms.delete(r.code);
   const msg = JSON.stringify({ closed });
   for (const ws of [...r.players.map(p => p.ws), ...(r.screens ?? [])]) if (ws.readyState === 1) ws.send(msg);
@@ -97,6 +129,8 @@ function resolve(room) {
   const active = room.players[room.turn], song = room.current, y = song.year;
   const fits = (cards, i) => (i === 0 || cards[i - 1].year <= y) && (i === cards.length || y <= cards[i].year);
   const ok = fits(active.cards, room.guess);
+  // for the turn summary: every steal attempt and whether its spot was right
+  const stealers = room.steals.map(s => ({ name: s.player.name, ok: fits(active.cards, s.index) }));
   // first stealer (in order of stealing) with a correct spot takes the card into their own timeline
   const thief = !ok && room.steals.find(s => fits(active.cards, s.index))?.player;
   if (ok) active.cards.splice(room.guess, 0, song);
@@ -104,34 +138,42 @@ function resolve(room) {
     const i = thief.cards.findIndex(c => c.year > y);
     thief.cards.splice(i < 0 ? thief.cards.length : i, 0, song);
   }
-  room.result = { ok, index: room.guess, thief: thief?.name ?? null };
+  room.result = { ok, index: room.guess, thief: thief?.name ?? null, player: active.name, stealers };
   room.phase = room.players.some(p => p.cards.length >= room.settings.win) ? 'over' : 'reveal';
   broadcast(room);
 }
 
+// song lookups are async: `run` changes whenever the room moves on (new song, new game, room closed),
+// so a lookup that finishes late doesn't overwrite the newer state
 async function nextSong(room) {
+  const run = room.run = (room.run ?? 0) + 1;
+  clearTimeout(room.timer);
   room.current = room.result = room.guess = null;
   room.steals = [];
   room.acted = new Set();
   room.phase = 'loading';
   broadcast(room);
-  while (room.deck.length && !room.current) room.current = await withPreview(room.deck.pop());
-  room.phase = room.current ? 'guess' : 'over'; // deck ran out: most cards wins
+  const active = room.players[room.turn];
+  const song = await draw(room, new Set(active?.cards.map(c => c.year)));
+  if (room.run !== run || room.phase !== 'loading') return;
+  room.current = song;
+  room.phase = song ? 'guess' : 'over'; // deck ran out: most cards wins
   broadcast(room);
 }
 
 // starting cards also need cover art, so look them up like any other song
 async function startGame(room) {
+  const run = room.run = (room.run ?? 0) + 1;
   Object.assign(room, { votes: new Set(), phase: 'loading', turn: 0, current: null, result: null, guess: null, steals: [], acted: new Set() });
-  room.deck = shuffle([...SONGS]);
+  room.deck = shuffle([...POOLS[room.settings.music]]);
   for (const p of room.players) { p.cards = []; p.tokens = room.settings.tokens; }
   broadcast(room);
-  for (const p of room.players) {
-    let s = null;
-    while (!s && room.deck.length) s = await withPreview(room.deck.pop());
-    p.cards = [s];
+  for (const p of [...room.players]) {
+    const s = await draw(room);
+    if (room.run !== run) return;
+    p.cards = s ? [s] : [];
   }
-  nextSong(room);
+  if (room.phase === 'loading') nextSong(room);
 }
 
 // heartbeat: phones and the tunnel drop sockets silently. Ping every 15s; whoever misses one is cut, and the
@@ -144,15 +186,39 @@ setInterval(() => {
   }
 }, 15000);
 
+// housekeeping every 5s:
+// - the active player has been offline for a minute while placing (phone died, walked off): skip their turn
+// - nobody has been connected to a room for 30 minutes: forget it
+const SKIP_AFTER = +process.env.SKIP_AFTER || 60000, FORGET_AFTER = 30 * 60000;
+setInterval(() => {
+  const now = Date.now();
+  for (const room of rooms.values()) {
+    const active = room.players[room.turn];
+    if (room.phase === 'guess' && active && !online(active)) {
+      active.offSince ??= now;
+      if (now - active.offSince > SKIP_AFTER) {
+        active.offSince = null;
+        room.turn = (room.turn + 1) % room.players.length;
+        nextSong(room);
+      }
+    } else if (active) active.offSince = null;
+    const anyone = room.players.some(online) || [...(room.screens ?? [])].some(s => s.readyState === 1);
+    if (anyone) room.emptySince = null;
+    else if (now - (room.emptySince ??= now) > FORGET_AFTER) closeRoom(room, { by: 'Nobody' });
+  }
+}, 5000);
+
 wss.on('connection', ws => {
   let room, me, screen = false;
   ws.alive = true;
   ws.on('pong', () => (ws.alive = true));
-  const err = error => ws.send(JSON.stringify({ error }));
+  ws.on('error', () => {}); // a broken socket just closes; 'close' below cleans up
+  const err = error => ws.readyState === 1 && ws.send(JSON.stringify({ error }));
 
   ws.on('message', raw => {
     let m;
     try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== 'object') return;
     ws.alive = true;
     if (m.t === 'ping') return ws.send('{"pong":1}');
 
@@ -197,6 +263,7 @@ wss.on('connection', ws => {
     if (m.t === 'settings' && (room.phase === 'lobby' || room.phase === 'over')) {
       if (room.players[0] !== me) return err('Only the host can change the rules');
       for (const [k, r] of Object.entries(RULES)) if (Number.isFinite(m[k])) room.settings[k] = Math.max(r.min, Math.min(r.max, Math.round(m[k])));
+      if (MUSIC.includes(m.music)) room.settings.music = m.music;
       return broadcast(room);
     }
 
@@ -270,7 +337,13 @@ wss.on('connection', ws => {
     }
   });
 
-  ws.on('close', () => { if (screen) room?.screens?.delete(ws); room && broadcast(room); });
+  ws.on('close', () => {
+    if (screen) room?.screens?.delete(ws);
+    if (!room || (me && me.ws !== ws)) return; // this player already came back on a new socket
+    // a stealer dropping out may mean everyone left has acted: don't make the others wait out the timer
+    if (room.phase === 'steal' && allActed(room)) return resolve(room);
+    broadcast(room);
+  });
 });
 
 // ponytail: last-resort guard so one bad message can't end everyone's game; log it and keep serving

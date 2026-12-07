@@ -63,11 +63,14 @@ try {
   assert.equal(r.players[1].tokens, 2, 'steal costs one token');
   assert.equal(r.result.thief, r.result.ok ? null : 'Ben', 'wrong placement + right steal = stolen');
   assert.equal(r.players[1].cards.length, r.result.ok ? 1 : 2);
+  assert.equal(r.result.player, 'Ann', 'summary names whose turn it was');
+  assert.deepEqual(r.result.stealers, [{ name: 'Ben', ok: !r.result.ok }], 'summary lists each steal and whether it was right');
   assert.deepEqual(r.players[1].cards.map(c => c.year), r.players[1].cards.map(c => c.year).toSorted(), 'thief timeline sorted');
 
   b.send({ t: 'next' });
   const g2 = await b.until(m => m.phase === 'guess');
   assert.equal(g2.turn, 1);
+  b.send(null); b.send([1]); b.send({ t: 42 }); // junk must not break anything
 
   // rejoin with same name takes the seat back
   const b2 = player();
@@ -115,11 +118,17 @@ try {
   assert.match((await yy.until(m => m.error)).error, /Only the host/);
   x.send({ t: 'settings', tokens: 5, steal: 99, win: 'lots' });
   const set = await yy.until(m => m.settings?.tokens === 5);
-  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60 }, 'clamped, junk ignored');
+  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60, music: 'mix' }, 'clamped, junk ignored');
+  x.send({ settings: 1, t: 'settings', music: 'k-pop' });
+  x.send({ t: 'settings', music: 'he' }); // Israeli songs only
+  assert.equal((await yy.until(m => m.settings?.music !== 'mix')).settings.music, 'he', 'song pool setting, junk ignored');
   x.send({ t: 'start' });
   const again = await yy.until(m => m.phase === 'loading');
   assert.equal(again.players[1].ready, false, 'votes reset for the new game');
   assert.equal(again.players[1].tokens, 5, 'new game uses the new steal count');
+  const heg = await yy.until(m => m.phase === 'guess');
+  assert.ok(heg.current.preview.startsWith('https://'), 'Israeli pool plays a pinned track');
+  assert.match(heg.players[0].cards[0].artist, /[֐-׿]/, 'starting card comes from the Israeli list');
   srv2.kill();
 
   // TV mode: the TV owns the room and watches (you = -1); phones see tv: true

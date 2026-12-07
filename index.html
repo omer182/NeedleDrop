@@ -120,7 +120,7 @@
   .leave { font: 600 12px var(--display); letter-spacing: .08em; color: var(--ink); padding: 6px 12px; border-radius: 99px; cursor: pointer;
     background: var(--glass); border: 1px solid var(--line); }
   .leave:hover { border-color: var(--bad); color: var(--bad); }
-  .room { font: 600 12px var(--display); letter-spacing: .12em; color: var(--dim); padding: 6px 10px; border: 1px solid var(--line); border-radius: 99px; }
+  .room { white-space: nowrap; font: 600 12px var(--display); letter-spacing: .12em; color: var(--dim); padding: 6px 10px; border: 1px solid var(--line); border-radius: 99px; }
   .players { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 4px 16px 10px; scrollbar-width: none; }
   .pl { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; flex: none; border-radius: 99px; background: var(--glass); border: 1px solid var(--line); transition: .3s; }
   .pl.turn { border-color: hsl(var(--h) 90% 65%); box-shadow: 0 0 22px -6px hsl(var(--h) 90% 60%); background: hsl(var(--h) 60% 50% / .14); }
@@ -207,6 +207,17 @@
   .chip i { display: block; width: 46px; height: 46px; border-radius: 8px; background: #221d33 center / cover; box-shadow: 0 0 0 1px var(--line); }
   .chip b { font: 800 10px var(--display); color: var(--dim); }
 
+  /* players list: one row each = who · timeline · score */
+  .row { border-radius: 14px; padding-left: 6px; padding-right: 6px; transition: background .3s; }
+  .row.turn { background: hsl(var(--h) 60% 50% / .14); box-shadow: inset 0 0 0 1px hsl(var(--h) 90% 65% / .7); border-top-color: transparent; }
+  .row.turn + .row { border-top-color: transparent; }
+  .row.off { opacity: .45; }
+  .row .who span { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .placing { align-self: center; font-size: 12px; font-weight: 700; color: hsl(var(--h) 95% 75%); }
+  .score { flex: none; min-width: 48px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .score b { font: 800 18px var(--display); line-height: 1; } .score b small { font-size: 11px; color: var(--dim); }
+  .score span { font-size: 12px; font-weight: 700; color: var(--gold); white-space: nowrap; }
+
   /* action bar */
   .actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; gap: 10px; justify-content: center;
     padding: 26px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 40%); }
@@ -278,7 +289,7 @@
   body.tv .qr img { width: 300px; }
   body.tv .roster { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); font-size: 18px; }
   body.tv .roster .fig { width: 96px; height: 144px; }
-  body.tv #game:not(.hidden) { display: grid; grid-template-columns: 420px 1fr; grid-template-rows: auto auto 1fr; column-gap: 48px; }
+  body.tv #game:not(.hidden) { display: grid; grid-template-columns: 420px 1fr; grid-template-rows: auto 1fr; column-gap: 48px; }
   body.tv #game > .top, body.tv #game > .players { grid-column: 1 / -1; }
   body.tv .stage { --d: 300px; }
   body.tv .np { margin-top: 36px; } body.tv .year { font-size: 64px; } body.tv .np-title { font-size: 24px; } body.tv .np-artist { font-size: 18px; }
@@ -318,6 +329,106 @@
   /* confetti */
   .cf { position: absolute; top: -14px; width: 8px; height: 14px; border-radius: 2px; z-index: 50; pointer-events: none; animation: fall linear forwards; }
   @keyframes fall { to { transform: translate(var(--x), 108vh) rotate(var(--r)); } }
+
+  /* song pool picker in the rules */
+  .settings .seg { display: flex; gap: 4px; padding: 0; background: none; border: 0; min-height: 0; }
+  .settings .seg button { width: auto; flex: none; padding: 0 12px; font: 700 13px Inter, sans-serif; }
+  .settings .seg button.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+  .settings .val { font: 800 15px Inter, sans-serif; min-width: 0; }
+
+  /* turn summary: who got the card, who stole it, whose steal missed */
+  #summary { inset: 0; margin: auto; width: min(86vw, 340px); height: fit-content; text-align: center; padding: 18px 20px 20px; border-radius: 26px; cursor: pointer;
+    background: linear-gradient(160deg, #2c2545f2, #14111ff2); box-shadow: 0 0 0 2px var(--c), 0 0 70px -10px var(--c), 0 40px 80px -20px #000;
+    backdrop-filter: blur(10px); animation: summary 4.6s cubic-bezier(.3,1.6,.5,1) forwards; --c: var(--accent2); }
+  #summary.ok { --c: var(--ok); } #summary.bad { --c: var(--bad); } #summary.stolen { --c: var(--gold); }
+  #summary .art { width: 120px; height: 120px; margin: 0 auto; border-radius: 14px; background: #221d33 center / cover; position: relative; box-shadow: 0 14px 30px -10px #000; }
+  #summary .art .yr { font-size: 18px; bottom: -14px; }
+  #summary .song { margin-top: 22px; font-weight: 800; } #summary .by { color: var(--dim); font-size: 13px; }
+  #summary h3 { font: 800 24px var(--display); margin: 14px 0 4px; letter-spacing: -.02em; color: var(--c); }
+  #summary h3 .ic { height: .8em; }
+  #summary .sub { margin: 0; color: var(--dim); font-weight: 600; }
+  #summary ul { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13px; font-weight: 600; }
+  #summary li { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px; }
+  #summary li.hit { color: var(--gold); } #summary li.miss { color: var(--dim); }
+  #summary li img { width: 20px; height: 20px; border-radius: 50%; image-rendering: pixelated; background: #fff2; }
+  @keyframes summary { 0% { opacity: 0; scale: .6; } 8%, 88% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: .92; } }
+  body.tv #summary { zoom: 1.6; }
+
+  /* cover size drives the timeline */
+  .tcard { width: calc(var(--cv) + 6px); } .cover, .slot { height: var(--cv); } .cover { width: var(--cv); }
+  .track::before { top: calc(var(--cv) / 2); }
+  :root { --cv: 92px; --chip: 46px; }
+  .chip, .chip i { width: var(--chip); } .chip i { height: var(--chip); }
+  .t, .a, .np-title, .np-artist { unicode-bidi: plaintext; }
+
+  /* phones: the whole game fits one screen. Record + song info side by side, the active timeline under it,
+     everyone else's timelines fill the rest and scroll on their own */
+  @media (max-width: 899px) {
+    body:not(.tv) { --cv: 74px; --chip: 40px; }
+    body:not(.tv) main:has(#game:not(.hidden)) { height: 100dvh; padding: max(10px, env(safe-area-inset-top)) 14px 0; display: flex; flex-direction: column; overflow: hidden; }
+    body:not(.tv):has(.actions .btn:not(.hidden)) main:has(#game:not(.hidden)) { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+    body:not(.tv) #game:not(.hidden) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    body:not(.tv) #game .top { margin-bottom: 6px; }
+    body:not(.tv) #game .players { flex: none; padding-bottom: 6px; margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
+    body:not(.tv) .stage { --d: min(29vw, 124px); display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; flex: none; }
+    body:not(.tv) .stage .deck { grid-row: 1 / 3; margin: 4px 0 0; }
+    body:not(.tv) .stage .hint { bottom: -18px; font-size: 10px; }
+    body:not(.tv) .stage .np { margin: 0; min-height: 0; text-align: left; align-self: end; }
+    body:not(.tv) .stage .year { font-size: 34px; }
+    body:not(.tv) .stage .np-title { font-size: 15px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    body:not(.tv) .stage .np-artist { font-size: 13px; }
+    body:not(.tv) .stage .status { text-align: left; margin: 6px 0 0; font-size: 13px; align-self: start; }
+    body:not(.tv) .stage .bar { grid-column: 2; margin: 6px 0 0; }
+    body:not(.tv) .stage .reacts { grid-column: 1 / -1; margin: 22px 0 0; }
+    body:not(.tv) .reacts button { height: 36px; width: 46px; }
+    body:not(.tv) .remote .stage { display: block; } /* phones in a TV room: no record */
+    body:not(.tv) .remote .stage .np, body:not(.tv) .remote .stage .status { text-align: center; }
+    body:not(.tv) .board { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    body:not(.tv) .tl-head { margin-top: 10px; flex: none; }
+    body:not(.tv) .tl { padding: 22px 14px 6px; margin: 0 -14px; flex: none; }
+    body:not(.tv) .tcard .t { margin-top: 15px; font-size: 11px; }
+    body:not(.tv) .everyone { flex: 1; min-height: 70px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+    body:not(.tv) .everyone .kicker { margin: 8px 0 2px; position: sticky; top: 0; background: var(--bg); padding: 4px 0; z-index: 1; }
+    body:not(.tv) .row { padding: 6px 0; }
+    body:not(.tv) .row .who { width: 56px; font-size: 11px; }
+    body:not(.tv) .row .who .av { width: 28px; height: 28px; }
+    body:not(.tv) .actions { padding-top: 14px; }
+  }
+  /* short phones (SE, landscape-ish): drop the reactions row to keep the timelines on screen */
+  @media (max-width: 899px) and (max-height: 700px) { body:not(.tv) .stage .reacts { display: none; } body:not(.tv) .stage { --d: min(26vw, 100px); } }
+
+  /* desktop browsers (not TV mode): use the width. Record + song on the left, big timelines on the right */
+  @media (min-width: 900px) {
+    body:not(.tv) { --cv: 118px; --chip: 60px; }
+    body:not(.tv) main { max-width: 1440px; padding: 22px 40px 120px; }
+    body:not(.tv) main:has(#game:not(.hidden)) { height: 100dvh; padding-bottom: 104px; display: flex; flex-direction: column; }
+    body:not(.tv) #game:not(.hidden) { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 30%) 1fr; grid-template-rows: auto 1fr; column-gap: 56px; }
+    body:not(.tv) #game > .top, body:not(.tv) #game > .players { grid-column: 1 / -1; }
+    body:not(.tv) #game .players { margin: 0; padding: 4px 0 14px; flex-wrap: wrap; }
+    body:not(.tv) .pl { padding: 7px 16px 7px 7px; } body:not(.tv) .pl .av { width: 44px; height: 44px; } body:not(.tv) .pl b { font-size: 15px; } body:not(.tv) .pl small { font-size: 12px; }
+    body:not(.tv) .stage { --d: min(22vw, 300px); align-self: start; padding-top: 10px; }
+    body:not(.tv) .year { font-size: 60px; } body:not(.tv) .np-title { font-size: 24px; } body:not(.tv) .np-artist { font-size: 17px; }
+    body:not(.tv) .status { font-size: 17px; }
+    body:not(.tv) .board { min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-right: 8px; }
+    body:not(.tv) .tl { margin: 0; padding: 34px 6px 18px; scrollbar-width: thin; }
+    body:not(.tv) .track { margin: 0; }
+    body:not(.tv) .tcard .t { font-size: 14px; margin-top: 20px; } body:not(.tv) .tcard .a { font-size: 12px; }
+    body:not(.tv) .yr { font-size: 16px; }
+    body:not(.tv) .slot { width: 44px; } body:not(.tv) .slot.pickable { width: 64px; } body:not(.tv) .rng { font-size: 10px; } body:not(.tv) .rng b { font-size: 14px; }
+    body:not(.tv) .tl-head .kicker { font-size: 13px; }
+    body:not(.tv) .row { padding: 12px 0; gap: 16px; } body:not(.tv) .row .who { width: 84px; font-size: 14px; } body:not(.tv) .score b { font-size: 24px; } body:not(.tv) .score span { font-size: 14px; } body:not(.tv) .row .who .av { width: 44px; height: 44px; }
+    body:not(.tv) .chip b { font-size: 12px; }
+    body:not(.tv) .actions { padding-bottom: 22px; }
+    body:not(.tv) .actions .btn { max-width: 360px; }
+    body:not(.tv) #lobby:not(.hidden) { display: grid; grid-template-columns: 1fr 1.2fr; grid-template-rows: auto 1fr; column-gap: 64px; max-width: 1100px; margin: 0 auto; }
+    body:not(.tv) #lobby > .top { grid-column: 1 / -1; }
+    body:not(.tv) .lobby-join { padding-top: 6vh; }
+    body:not(.tv) .code span { width: 84px; height: 100px; font-size: 48px; }
+    body:not(.tv) .roster { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); font-size: 17px; }
+    body:not(.tv) .roster .fig { width: 80px; height: 120px; }
+    body:not(.tv) #summary { zoom: 1.25; }
+    body:not(.tv) #toast { zoom: 1.25; }
+  }
 
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
@@ -368,7 +479,6 @@
 
   <section id="game" class="hidden">
     <div class="top"><div class="logo">Needle<b>Drop</b></div><div style="display:flex;gap:8px"><div class="room" id="roomTag"></div><button class="leave" data-leave>Leave</button></div></div>
-    <div class="players" id="players"></div>
 
     <div class="stage">
     <p class="tv-note" id="tvNote">Listen to the TV</p>
@@ -397,7 +507,7 @@
     <div class="tl-head"><span class="kicker" style="margin:0" id="tlName"></span><span class="kicker" style="margin:0" data-ic-mid="arrowR">older|newer</span><span class="kicker" style="margin:0" id="tlCount"></span></div>
     <div class="tl" id="tl"><div class="track" id="track"></div></div>
 
-    <div class="everyone"><p class="kicker">Everyone's timelines</p>
+    <div class="everyone"><p class="kicker">Players · cards · steals left</p>
     <div id="others"></div></div>
     </div>
   </section>
@@ -412,8 +522,9 @@
 </dialog>
 
 <div id="toast" popover="manual"></div>
+<div id="summary" popover="manual"></div>
 <div class="conn hidden" id="conn">Reconnecting…</div>
-<div class="conn hidden" id="tvSound">Click anywhere to turn on the sound</div>
+<div class="conn hidden" id="tvSound">Tap anywhere to turn on the sound</div>
 <div id="fx" popover="manual"></div>
 <div class="dancers hidden" id="dancers"></div>
 
@@ -670,10 +781,22 @@
   const fitTV = () => document.body.style.setProperty('--z', Math.max(1, Math.min(innerWidth / 1280, innerHeight / 760)).toFixed(2));
   addEventListener('resize', fitTV);
   fitTV();
-  const send = m => ws.send(JSON.stringify(m));
+  // sends wait in a short queue while the socket is (re)connecting, instead of throwing
+  let outbox = [];
+  const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); else outbox = [...outbox.slice(-4), m]; };
 
   // audio lives off-DOM; the record is the play button
   const audio = new Audio();
+  audio.preload = 'auto';
+  // iPhones only let a page start sound after a tap. The first tap anywhere plays a silent clip on our one audio
+  // element, which unlocks it, so later songs can start by themselves even when it isn't your turn.
+  const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  let unlocked = false;
+  addEventListener('pointerdown', () => {
+    if (unlocked) return;
+    unlocked = true;
+    if (!audio.src) { audio.src = SILENT; audio.play().then(() => audio.pause(), () => (unlocked = false)); }
+  }, { capture: true });
   const syncDeck = () => {
     document.body.classList.toggle('playing', !audio.paused && !audio.ended);
     $('ring').style.setProperty('--p', audio.currentTime / (audio.duration || 30));
@@ -681,7 +804,7 @@
   for (const ev of ['play', 'pause', 'ended', 'timeupdate', 'emptied']) audio.addEventListener(ev, syncDeck);
   const playPause = () => {
     if (scr.on) scr.motor = !scr.motor; // scratching: the motor starts/brakes the record
-    else if (audio.src) audio.paused ? audio.play().catch(() => {}) : audio.pause();
+    else if (audio.src && audio.src !== SILENT) audio.paused ? audio.play().catch(() => {}) : audio.pause();
   };
   $('deck').onclick = e => !e.target.closest('.platter') && playPause(); // the record itself is handled by the pointer code below
   $('deck').onkeydown = e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), playPause());
@@ -792,13 +915,18 @@
     lastMsg = Date.now();
     ws.onopen = () => { // invite link + known name = straight in; otherwise rejoin after refresh / phone sleep
       $('conn').classList.add('hidden');
-      if (localStorage.tvRoom) return send({ t: 'tv', room: localStorage.tvRoom }); // refreshed TV gets its room back
-      const s = session();
-      if (s?.name && (roomParam || s.room)) join(s.name, roomParam ?? s.room);
+      const queued = outbox; outbox = [];
+      if (localStorage.tvRoom) send({ t: 'tv', room: localStorage.tvRoom }); // refreshed TV gets its room back
+      else {
+        const s = session();
+        if (s?.name && (roomParam || s.room)) join(s.name, roomParam ?? s.room);
+      }
+      queued.forEach(send); // whatever was tapped while we were offline (e.g. Host / TV mode)
     };
     ws.onmessage = e => {
       lastMsg = Date.now();
-      const m = JSON.parse(e.data);
+      let m;
+      try { m = JSON.parse(e.data); } catch { return; }
       if (m.pong) return;
       if (m.react) return flyReact(m.react);
       $('err').textContent = m.error ?? '';
@@ -825,11 +953,21 @@
     };
   }
   // heartbeat: ping every 10s. 25s of silence means the socket died quietly (phone slept, wifi hopped): drop it and reconnect.
+  const reconnect = () => { ws.onclose = null; try { ws.close(); } catch {} if (state) $('conn').classList.remove('hidden'); connect(); };
   setInterval(() => {
     if (ws.readyState === 1) send({ t: 'ping' });
-    if (Date.now() - lastMsg > 25000) { ws.onclose = null; ws.close(); connect(); }
+    if (Date.now() - lastMsg > 25000) reconnect();
   }, 10000);
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && ws.readyState > 1 && connect());
+  // back from the lock screen / another app: an iPhone socket can look open but be dead, so if we haven't heard from
+  // the server lately, start a fresh one right away instead of waiting for the heartbeat
+  const wake = () => {
+    if (document.visibilityState !== 'visible') return;
+    if (ws.readyState > 1 || Date.now() - lastMsg > 12000) reconnect();
+    else if (ws.readyState === 1) send({ t: 'ping' });
+  };
+  document.addEventListener('visibilitychange', wake);
+  addEventListener('pageshow', wake);
+  addEventListener('online', () => ws.readyState !== 1 && reconnect());
 
   const winners = () => { const best = Math.max(...state.players.map(p => p.cards.length)); return state.players.filter(p => p.cards.length === best); };
 
@@ -849,7 +987,7 @@
   }
 
   const card = (s, cls = '') => `<div class="tcard ${cls}"><div class="cover" style="${art(s)}"><span class="yr">${s.year}</span></div>
-    <div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div></div>`;
+    <div class="t" dir="auto">${esc(s.title)}</div><div class="a" dir="auto">${esc(s.artist)}</div></div>`;
   const miniRecord = `<span class="mini"><span class="vinyl"><span class="label mystery"><span>?</span></span></span><span class="sheen"></span></span>`;
 
   function render() {
@@ -879,17 +1017,14 @@
     const revealed = current?.year != null;
 
     $('roomTag').textContent = `ROOM ${code}`;
-    $('players').innerHTML = players.map((p, i) => `<div class="pl ${i === turn ? 'turn' : ''} ${p.online ? '' : 'off'}" style="--h:${hue(p.name)}">
-      ${avatar(p, win)}<div><b>${esc(p.name)}${i === you ? ' (you)' : ''}</b><small>${p.cards.length}/${win} · ${icon('coin')} ${p.tokens}</small></div></div>`).join('');
 
-    // song. With a TV in the room only the TV plays it; otherwise it autoplays for whoever's turn it is.
-    const autoplay = tvMode || (mine && !state.tv);
-    if (!current || (state.tv && !tvMode)) { audio.pause(); stopScratch(); }
+    // song: it plays on every phone, whoever's turn it is. With a TV in the room only the TV plays it.
+    if (!current || (state.tv && !tvMode)) { audio.pause(); stopScratch(); $('tvSound').classList.add('hidden'); }
     else if (audio.src !== current.preview) {
       stopScratch();
       audio.src = current.preview;
       scratchPrep(audio.src);
-      if (autoplay) audio.play().catch(() => tvMode && $('tvSound').classList.remove('hidden')); // blocked until someone clicks the TV
+      audio.play().then(() => $('tvSound').classList.add('hidden'), () => $('tvSound').classList.remove('hidden')); // blocked until a tap
     }
 
     // record label + ambient cover only once the answer is out
@@ -937,9 +1072,13 @@
     }
     $('track').innerHTML = h;
 
-    // everyone else, compact
-    $('others').innerHTML = players.map((p, i) => i === turn ? '' : `<div class="row"><div class="who">${avatar(p, win)}${esc(p.name)}</div>
-      <div class="strip">${p.cards.map(s => `<div class="chip"><i style="${art(s)}"></i><b>${s.year}</b></div>`).join('')}</div></div>`).join('');
+    // every player in one list: who, their timeline, cards and steals left. The active player's row is lit up
+    // (their full timeline is the big one above); offline players are dimmed.
+    $('others').innerHTML = players.map((p, i) => `<div class="row ${i === turn ? 'turn' : ''} ${p.online ? '' : 'off'}" style="--h:${hue(p.name)}">
+      <div class="who">${avatar(p, win)}<span>${i === you ? 'You' : esc(p.name)}</span></div>
+      <div class="strip">${i === turn && phase !== 'over' ? `<span class="placing">${mine ? 'Your turn' : 'Their turn'} · timeline above</span>`
+        : p.cards.map(s => `<div class="chip"><i style="${art(s)}"></i><b>${s.year}</b></div>`).join('')}</div>
+      <div class="score"><b>${p.cards.length}<small>/${win}</small></b><span>${icon('coin')} ${p.tokens}</span></div></div>`).join('');
 
     $('lockBtn').classList.toggle('hidden', !((placing || canSteal) && pick !== null));
     if (pick !== null) $('lockBtn').innerHTML = placing ? `Lock in · ${range(pick)}` : `Steal · ${range(pick)} · 1 ${icon('coin')}`;
@@ -963,6 +1102,7 @@
         if (result?.ok) setTimeout(() => document.querySelector('.tcard.new')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }), 50);
       }
       if (phase === 'guess') turnToast(active, mine);
+      if (phase === 'reveal' && prev.phase === 'steal') turnSummary(); // not again after a reload
     } else if (revealed) $('year').textContent = current.year;
     if (phase === 'over') winScreen(entered);
     else if ($('modal').classList.contains('win')) $('modal').close();
@@ -971,13 +1111,18 @@
 
   // rules panel. The server clamps values, the disabled buttons just show where the limits are.
   const RULE_UI = [['win', 'Cards to win', v => v, 1, 3, 20], ['tokens', 'Steals each', v => v || 'Off', 1, 0, 10], ['steal', 'Time to steal', v => `${v}s`, 5, 5, 60]];
-  const settingsHtml = edit => `<div class="settings">${RULE_UI.map(([k, label, fmt, step, min, max]) => {
+  const MUSIC = [['mix', 'Mix'], ['intl', 'Global'], ['he', 'Israeli']];
+  const settingsHtml = edit => `<div class="settings"><div><span>Songs</span>${edit
+      ? `<span class="seg">${MUSIC.map(([k, l]) => `<button data-music="${k}" class="${state.settings.music === k ? 'on' : ''}">${l}</button>`).join('')}</span>`
+      : `<b class="val">${MUSIC.find(([k]) => k === state.settings.music)?.[1] ?? 'Mix'}</b>`}</div>${RULE_UI.map(([k, label, fmt, step, min, max]) => {
     const v = state.settings[k], btn = (d, txt, off) => edit ? `<button data-set="${k}" data-d="${d}" aria-label="${label} ${txt === '+' ? 'up' : 'down'}" ${off ? 'disabled' : ''}>${txt}</button>` : '';
     return `<div><span>${label}</span>${btn(-step, '−', v <= min)}<b>${fmt(v)}</b>${btn(step, '+', v >= max)}</div>`;
   }).join('')}</div>`;
   addEventListener('click', e => {
     const b = e.target.closest('[data-set]');
     if (b) send({ t: 'settings', [b.dataset.set]: state.settings[b.dataset.set] + +b.dataset.d });
+    const mu = e.target.closest('[data-music]');
+    if (mu) send({ t: 'settings', music: mu.dataset.music });
     const r = e.target.closest('[data-react]');
     if (r) send({ t: 'react', r: r.dataset.react });
   });
@@ -1016,6 +1161,7 @@
   // short pop-up when a new turn starts, so nobody misses whose go it is
   let toastTimer;
   function turnToast(p, mine) {
+    $('summary').hidePopover?.();
     const t = $('toast');
     t.style.setProperty('--h', hue(p.name));
     t.innerHTML = `<img class="fig" src="${sprite(p.avatar)}" alt=""><h3>${mine ? 'Your turn!' : `${esc(p.name)}'s turn`}</h3>
@@ -1025,6 +1171,34 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => t.hidePopover?.(), 2300);
   }
+
+  // end of a turn: the song, then who won the card, who stole it, and whose steals missed
+  let summaryTimer;
+  function turnSummary() {
+    const { current: s, result: r, players, you } = state, me = players[you];
+    if (!s || !r) return;
+    const who = n => (me && n === me.name ? 'You' : esc(n));
+    const face = n => { const p = players.find(p => p.name === n); return p ? `<img src="${sprite(p.avatar, 'head')}" alt="">` : ''; };
+    const pl = r.player ?? players[state.turn]?.name ?? '';
+    const cards = n => players.find(p => p.name === n)?.cards.length ?? 0;
+    let cls, head, sub;
+    if (r.ok) { cls = 'ok'; head = `${who(pl)} nailed it! ${icon('check')}`; sub = `+1 card · ${cards(pl)}/${state.win}`; }
+    else if (r.thief) { cls = 'stolen'; head = `${who(r.thief)} stole it! ${icon('mask')}`; sub = `${who(pl)} missed · ${who(r.thief)} now ${who(r.thief) === 'You' ? 'have' : 'has'} ${cards(r.thief)}/${state.win}`; }
+    else { cls = 'bad'; head = `${who(pl)} missed ${icon('cross')}`; sub = (r.stealers ?? []).length ? 'Nobody got it' : 'Nobody gets the card'; }
+    const tries = (r.stealers ?? []).filter(t => t.name !== r.thief)
+      .map(t => `<li class="${t.ok ? 'hit' : 'miss'}">${face(t.name)}${who(t.name)}${t.ok ? ' had it right too' : "'s steal missed"}</li>`).join('');
+    const el = $('summary');
+    el.className = cls;
+    el.innerHTML = `<div class="art" style="${art(s)}"><span class="yr">${s.year}</span></div>
+      <div class="song" dir="auto">${esc(s.title)}</div><div class="by" dir="auto">${esc(s.artist)}</div>
+      <h3>${head}</h3><p class="sub">${sub}</p>${tries ? `<ul>${tries}</ul>` : ''}`;
+    $('toast').hidePopover?.();
+    el.hidePopover?.(); el.showPopover?.();
+    el.getAnimations().forEach(a => (a.currentTime = 0));
+    clearTimeout(summaryTimer);
+    summaryTimer = setTimeout(() => el.hidePopover?.(), 4600);
+  }
+  $('summary').onclick = () => $('summary').hidePopover?.();
 
   // game over: winner on stage, standings, everyone votes to go again, the host starts it
   function winScreen(first) {
@@ -1125,6 +1299,7 @@
     audio.pause();
     stopScratch();
     $('toast').hidePopover?.();
+    $('summary').hidePopover?.();
     showDancers(false);
     for (const s of ['join', 'lobby', 'game']) $(s).classList.toggle('hidden', s !== 'join');
     document.querySelectorAll('.actions .btn').forEach(b => b.classList.add('hidden'));
@@ -1158,10 +1333,10 @@
   drawAvatars();
   $('hostBtn').onclick = () => showForm('host');
   $('tvBtn').onclick = () => send({ t: 'tv' }); // this click also unlocks autoplay for the TV's music
-  addEventListener('click', () => { // TV refreshed: browsers need one click before music can play
+  addEventListener('click', () => { // autoplay was blocked (refreshed page, iPhone before its first tap): this tap starts it
     if ($('tvSound').classList.contains('hidden')) return;
     $('tvSound').classList.add('hidden');
-    audio.play().catch(() => {});
+    if (audio.src && audio.src !== SILENT) audio.play().catch(() => {});
   });
   $('joinMenuBtn').onclick = () => showForm('join');
   $('backBtn').onclick = () => showForm(null);

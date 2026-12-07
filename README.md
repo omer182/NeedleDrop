@@ -6,7 +6,7 @@ No app to install and no cards to scan: the songs play right in the page, and ph
 
 Two ways to play:
 
-- **Phones only**: one phone hosts a room, everyone else joins, and the music plays on the host's phone.
+- **Phones only**: one phone hosts a room, everyone else joins, and the music plays on every phone.
 - **TV mode**: a laptop or TV is the stage. It shows the join QR, plays the music and shows everyone's timelines; phones become remotes.
 
 Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to everyone, no sign-in.
@@ -58,10 +58,14 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 - **Phones as controllers:** host a room, share the link, and play together with live updates.
 - **TV mode:** open the game on a TV or laptop and it becomes the stage. It shows a QR code to join, plays the music and shows everyone's timelines.
 - **Stealing:** when it's someone else's turn, spend a coin to bet on a different spot. If they're wrong and you're right, the card is yours.
+- **International, Israeli or both:** the host picks the song list (Mix, Global or Israeli) in the lobby.
+- **Turn summary:** after every drop, a card shows the song and year and who won it: nailed it, missed, or stolen (and whose steals missed).
+- **Fair draws:** you're never dealt a song from a year that's already on your timeline, so a drop is never a tie.
 - **Rules you can tweak:** the host sets the cards needed to win, the steals per player and the steal timer.
 - **Turntable with scratching:** tap the record to play or pause, and drag it to scratch like a DJ, forwards or backwards.
 - **Pixel-art musician avatars**, live reactions that fly across every screen, a whose-turn popup and a winner celebration with a vote for another round.
-- **Reconnects by itself:** a heartbeat keeps sockets alive, and a phone that sleeps or switches Wi-Fi rejoins its seat.
+- **Fits the screen:** on a phone the record, your timeline and everyone else's fit on one screen; on a desktop browser it spreads out into two big columns.
+- **Reconnects by itself:** a heartbeat keeps sockets alive, and a phone that sleeps or switches Wi-Fi rejoins its seat as soon as it wakes. If the player whose turn it is stays offline for a minute, their turn is skipped.
 
 ## Requirements
 
@@ -83,11 +87,11 @@ The server also prints its LAN address (e.g. `http://192.168.1.20:3000`) for pho
 
 1. **Host**: open the site and tap **Host a game**. For TV mode, open it on the TV/laptop and pick **TV mode**; it shows the room code and a QR code.
 2. **Join**: everyone scans the QR, opens the invite link (`/?room=CODE`), or types the 4-letter code. Pick a name and an avatar.
-3. **Rules** (host, in the lobby): cards to win (3 to 20, default 10), steals per player (0 to 10, default 3; 0 turns stealing off) and the steal timer (5 to 60 seconds, default 15).
+3. **Rules** (host, in the lobby): songs (Mix, Global or Israeli), cards to win (3 to 20, default 10), steals per player (0 to 10, default 3; 0 turns stealing off) and the steal timer (5 to 60 seconds, default 15).
 4. **Start**: everyone gets one card with its year showing, to anchor their timeline.
-5. **Each turn**: a song plays. The active player drops it into their timeline, before, between or after the years they already have.
+5. **Each turn**: a song plays on every phone (in TV mode, on the TV). On iPhones the first tap anywhere turns the sound on. The active player drops it into their timeline, before, between or after the years they already have.
 6. **Steal window**: everyone else can spend a coin to bet on a different spot, or pass. The first stealer with the right spot takes the card.
-7. **Reveal**: the year, artist and cover are shown, and the card goes to whoever got it right. If nobody did, it's discarded.
+7. **Reveal**: a turn summary shows the song, its year and who got the card. If nobody did, it's discarded.
 8. First to the target wins (or the most cards if the deck runs out). Everyone votes **in** for another round, and the host starts it.
 
 Late arrivals can join in the lobby, between games. If the host leaves, the room closes; in TV mode the TV owns the room, so the next phone becomes host instead.
@@ -149,12 +153,18 @@ Put it behind HTTPS (see [Requirements](#requirements)). Any reverse proxy works
 |---|---|---|
 | `PORT` | `3000` | Port the server listens on |
 | `WIN` | `10` | Default cards needed to win (the host can change it in the lobby) |
+| `SKIP_AFTER` | `60000` | Milliseconds the active player may stay offline before their turn is skipped |
 
-Rooms live in memory, so restarting the server ends any games in progress.
+Rooms live in memory, so restarting the server ends any games in progress. Rooms nobody has been connected to for 30 minutes are cleared.
 
 ## Songs
 
-The song list is [`songs.json`](songs.json): about 200 hits from 1957 to 2024, each one `["Artist", "Title", Year]`. Add your own lines to grow the pool.
+Two lists, picked in the lobby (**Mix** deals from both):
+
+- [`songs.json`](songs.json): about 200 international hits from 1957 to 2024, each one `["Artist", "Title", Year]`. They're found on iTunes by searching for the artist and title.
+- [`songs-he.json`](songs-he.json): famous Israeli songs, each one `["אמן", "שם השיר", Year, iTunesTrackId]` (plus `"US"` when the track is only in the US store). The Israeli store returns artist names in English and often ranks a later compilation first, so each song is pinned to the original recording's track id and fetched with the iTunes Lookup API.
+
+To add an Israeli song: search `https://itunes.apple.com/search?country=IL&entity=song&term=<artist> <title>`, pick the original studio recording (its `releaseDate` year should match the real release), and add its `trackId`.
 
 Songs without an iTunes preview are skipped. The years come from `songs.json`, not iTunes, because iTunes often lists the date of a re-release or compilation.
 
@@ -162,8 +172,9 @@ Songs without an iTunes preview are skipped. The years come from `songs.json`, n
 
 ```
 server.js       HTTP + WebSocket server: rooms, turns, steals, scoring, reactions, heartbeat, /qr
-index.html      the whole client: lobby, phone and TV views, turntable, avatars, sounds
-songs.json      the song pool
+index.html      the whole client: lobby, phone, desktop and TV views, turntable, avatars, turn summary
+songs.json      international songs
+songs-he.json   Israeli songs, pinned to iTunes track ids
 test.js         end-to-end game with simulated players over real sockets
 Dockerfile      node:24-alpine, runs as `node`, with a healthcheck
 docker-compose.yml        local build on port 3000
@@ -178,7 +189,8 @@ docker-compose.prod.yml   the homeserver service (sites stack, Traefik labels)
 | Phones can't join (local) | Use the LAN address the server prints, same Wi-Fi, firewall allows Node, no Wi-Fi client isolation |
 | No "share" button / can't scratch the record | You're on plain `http://`; put it behind HTTPS |
 | Players keep dropping or the game freezes behind a proxy | The proxy isn't passing websocket upgrades |
-| A song is skipped or there's no sound | iTunes had no preview for it, or the server couldn't reach iTunes (rate limit / offline) |
+| No sound on an iPhone | Tap anywhere once (iPhones need a tap before a page can play sound); check the volume, not the silent switch |
+| A song is skipped | iTunes had no preview for it. If iTunes can't be reached the server retries before giving up |
 | `needledrop.omersher.com` gives a Traefik 404 | The container is unhealthy or still starting, or the labels are wrong |
 | The hostname doesn't resolve | No DNS record yet: `hs plan` / `hs sync`, then wait 1 to 2 minutes |
 
