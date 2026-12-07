@@ -1,46 +1,137 @@
 # Needle Drop
 
-A multiplayer music party game that runs in the browser. Everyone hears the same song and takes turns dropping it into the right spot on their timeline of years. Steal songs when your friends get it wrong. The first to fill their timeline wins.
+A multiplayer music timeline party game in the browser. Everyone hears the same song, and the player whose turn it is drops it into the right spot on their timeline of years. Think they got it wrong? Spend a coin to **steal** it. The first to fill their timeline wins.
 
 No app to install and no cards to scan: the songs play right in the page, and phones join with a 4-letter room code, an invite link or a QR code.
 
+Two ways to play:
+
+- **Phones only**: one phone hosts a room, everyone else joins, and the music plays on the host's phone.
+- **TV mode**: a laptop or TV is the stage. It shows the join QR, plays the music and shows everyone's timelines; phones become remotes.
+
+Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to everyone, no sign-in.
+
+---
+
+## Contents
+
+- [How it works](#how-it-works)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Local development](#local-development)
+- [Playing](#playing)
+- [Deploy to the homeserver](#deploy-to-the-homeserver)
+- [Self-host it yourself](#self-host-it-yourself)
+- [Configuration](#configuration)
+- [Songs](#songs)
+- [Project structure](#project-structure)
+- [Troubleshooting](#troubleshooting)
+- [Notes](#notes)
+
+---
+
+## How it works
+
+```
+ TV / laptop (optional)                         Phones (any browser)
+ ┌────────────────────────────┐                ┌───────────────────────┐
+ │ ?tv: join QR, turntable,   │                │ ?room=CODE            │
+ │ everyone's timelines,      │                │ your timeline, drop   │
+ │ plays the 30s preview ◄────┼── audio ── Apple iTunes CDN   / steal / react
+ └──────────┬─────────────────┘                └──────────┬────────────┘
+            │ WebSocket                                   │ WebSocket
+            ▼                                             ▼
+ ┌──────────────────────────────────────────────────────────────────────┐
+ │ Needle Drop server (Node, one container, no database)                │
+ │  rooms in memory: players, turns, steals, scores, reactions          │
+ │  picks songs from songs.json → iTunes Search API for preview + cover │
+ │  /qr → SVG QR code for the invite link                               │
+ └──────────────────────────────────────────────────────────────────────┘
+```
+
+- **Audio never touches the server.** For each song the server asks Apple's public [iTunes Search API](https://performance-partners.apple.com/search-api) for a 30-second preview clip and the album cover, and the browser streams the clip straight from Apple. No API key; results are cached while the server runs.
+- **The server is the referee.** It holds every room in memory, deals the cards, hides the year until a drop is resolved, and broadcasts the state to every phone and TV over websockets.
+- **The whole front end is one file**, [`index.html`](index.html): no build step, no framework.
+
 ## Features
 
-- **Phones as controllers:** host a room, share the link, and play together over websockets with live updates.
-- **TV mode:** open the game on a TV or laptop and it becomes the stage. It shows a QR code to join, plays the music and shows everyone's timelines. Phones become remotes.
+- **Phones as controllers:** host a room, share the link, and play together with live updates.
+- **TV mode:** open the game on a TV or laptop and it becomes the stage. It shows a QR code to join, plays the music and shows everyone's timelines.
 - **Stealing:** when it's someone else's turn, spend a coin to bet on a different spot. If they're wrong and you're right, the card is yours.
 - **Rules you can tweak:** the host sets the cards needed to win, the steals per player and the steal timer.
 - **Turntable with scratching:** tap the record to play or pause, and drag it to scratch like a DJ, forwards or backwards.
 - **Pixel-art musician avatars**, live reactions that fly across every screen, a whose-turn popup and a winner celebration with a vote for another round.
-- **Reconnects by itself:** a heartbeat keeps sockets alive, and a phone that sleeps or switches wifi rejoins its seat.
+- **Reconnects by itself:** a heartbeat keeps sockets alive, and a phone that sleeps or switches Wi-Fi rejoins its seat.
 
-## Run it
+## Requirements
 
-Requires Node.js 22 or newer.
+- Node **22+** for development.
+- Internet access from the server (iTunes lookups) and from the browsers (the clips stream from Apple).
+- **HTTPS** for the full experience. Over plain `http://` on your Wi-Fi the game works, but the share sheet and "copy invite link" fall back to a copy-this-link box, and scratching the record is disabled.
+
+## Local development
 
 ```bash
 npm install
-npm start
+npm start          # http://localhost:3000
+npm test           # starts a server on a spare port and plays a full game with simulated players (needs internet)
 ```
 
-Open http://localhost:3000. Phones on the same wifi can use the address the server prints, such as `http://192.168.1.20:3000`.
+The server also prints its LAN address (e.g. `http://192.168.1.20:3000`) for phones on the same Wi-Fi.
 
-## Self-host with Docker
+## Playing
+
+1. **Host**: open the site and tap **Host a game**. For TV mode, open it on the TV/laptop and pick **TV mode**; it shows the room code and a QR code.
+2. **Join**: everyone scans the QR, opens the invite link (`/?room=CODE`), or types the 4-letter code. Pick a name and an avatar.
+3. **Rules** (host, in the lobby): cards to win (3 to 20, default 10), steals per player (0 to 10, default 3; 0 turns stealing off) and the steal timer (5 to 60 seconds, default 15).
+4. **Start**: everyone gets one card with its year showing, to anchor their timeline.
+5. **Each turn**: a song plays. The active player drops it into their timeline, before, between or after the years they already have.
+6. **Steal window**: everyone else can spend a coin to bet on a different spot, or pass. The first stealer with the right spot takes the card.
+7. **Reveal**: the year, artist and cover are shown, and the card goes to whoever got it right. If nobody did, it's discarded.
+8. First to the target wins (or the most cards if the deck runs out). Everyone votes **in** for another round, and the host starts it.
+
+Late arrivals can join in the lobby, between games. If the host leaves, the room closes; in TV mode the TV owns the room, so the next phone becomes host instead.
+
+## Deploy to the homeserver
+
+Pushing to `main` runs GitHub Actions (tests, Docker build) and publishes **`ghcr.io/omer182/needledrop:latest`** (also tagged `sha-<commit>`). The image is public, so the server pulls it without credentials.
+
+It runs as a service in the **`sites`** stack, routed by Traefik through the Cloudflare tunnel. The service is [`docker-compose.prod.yml`](docker-compose.prod.yml):
+
+- Traefik labels route `needledrop.omersher.com` to container port `3000` on the `sites` network (websockets pass through as-is).
+- `sso.host` + `sso.access: public` make Terraform create the DNS record and add the host to the public Access bypass, so party guests join from their own phones with no login.
+- No volumes and no secrets: rooms live in memory.
+
+### First deploy
+
+On the homeserver, following the homeserver repo's "Add a new app" recipe:
+
+1. Fetch the live `sites` stack file into `~/src/homeserver/restack/out/sites.yml`, paste the `needledrop` service in, and push it: `./portainer.py update sites out/sites.yml`.
+2. Check the container is healthy and Traefik serves it:
+   `docker run --rm --network proxy curlimages/curl:8.11.1 -s -o /dev/null -w '%{http_code}\n' -H 'Host: needledrop.omersher.com' http://traefik/`
+3. `hs plan` (expect `add dns_record.host["needledrop.omersher.com"]`), then `hs sync`.
+4. `hs export` to refresh the git mirror.
+
+### Update
+
+Push to `main`, wait for the green Actions run, then on the homeserver:
 
 ```bash
-docker compose up -d --build
+docker pull ghcr.io/omer182/needledrop:latest
+cd ~/src/homeserver/restack && ./portainer.py update sites out/sites.yml
 ```
 
-The game is then on port 3000 of that machine. Change the left side of `"3000:3000"` in `docker-compose.yml` to use a different port.
+Portainer deploys with `pullImage: false`, so pull first. Games in progress end on redeploy.
 
-### HTTPS (recommended)
+## Self-host it yourself
 
-Browsers only allow some features on secure pages. Over plain `http://` on your wifi the game still works, but:
+```bash
+docker compose up -d --build      # game on port 3000
+```
 
-- the phone share sheet and copying the invite link fall back to a "copy this link" box;
-- scratching the record is disabled (normal play still works).
+Change the left side of `"3000:3000"` in [`docker-compose.yml`](docker-compose.yml) for another port. To use the prebuilt image instead, take [`docker-compose.prod.yml`](docker-compose.prod.yml) and either adapt the hostname, network and labels to your Traefik, or drop them and add `ports: ["3000:3000"]`.
 
-To get everything, put the game behind HTTPS. Two easy options:
+Put it behind HTTPS (see [Requirements](#requirements)). Any reverse proxy works as long as it passes websocket upgrades:
 
 - **Caddy** handles certificates and websockets automatically:
 
@@ -50,24 +141,12 @@ To get everything, put the game behind HTTPS. Two easy options:
   }
   ```
 
-- **Cloudflare Tunnel** gives you a public HTTPS address without opening ports on your router:
-
-  ```bash
-  cloudflared tunnel --url http://localhost:3000
-  ```
-
-  That command makes a temporary random address. For a permanent one, set up a [named tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) on your own domain.
-
-If you use another reverse proxy, make sure it passes websocket upgrades through.
-
-### Prebuilt image
-
-Every push to `main` runs the tests and publishes `ghcr.io/omer182/needledrop:latest` (also tagged `sha-<commit>`). [`docker-compose.prod.yml`](docker-compose.prod.yml) is the service as it runs on my home server behind Traefik; change the hostname, network and labels to fit yours, or drop the labels and add `ports: ["3000:3000"]`.
+- **Cloudflare Tunnel** gives you a public HTTPS address without opening ports: `cloudflared tunnel --url http://localhost:3000` for a temporary address, or a [named tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) on your own domain.
 
 ## Configuration
 
-| Variable | Default | What it does |
-| --- | --- | --- |
+| Variable | Default | Purpose |
+|---|---|---|
 | `PORT` | `3000` | Port the server listens on |
 | `WIN` | `10` | Default cards needed to win (the host can change it in the lobby) |
 
@@ -77,15 +156,31 @@ Rooms live in memory, so restarting the server ends any games in progress.
 
 The song list is [`songs.json`](songs.json): about 200 hits from 1957 to 2024, each one `["Artist", "Title", Year]`. Add your own lines to grow the pool.
 
-When a song comes up, the server looks it up on Apple's public [iTunes Search API](https://performance-partners.apple.com/search-api) to get a 30-second preview clip and the album cover. It needs no API key, and each result is cached while the server runs. Songs without a preview are skipped. The years come from `songs.json` rather than iTunes, because iTunes often lists the date of a re-release or compilation.
+Songs without an iTunes preview are skipped. The years come from `songs.json`, not iTunes, because iTunes often lists the date of a re-release or compilation.
 
-## Tests
+## Project structure
 
-```bash
-npm test
+```
+server.js       HTTP + WebSocket server: rooms, turns, steals, scoring, reactions, heartbeat, /qr
+index.html      the whole client: lobby, phone and TV views, turntable, avatars, sounds
+songs.json      the song pool
+test.js         end-to-end game with simulated players over real sockets
+Dockerfile      node:24-alpine, runs as `node`, with a healthcheck
+docker-compose.yml        local build on port 3000
+docker-compose.prod.yml   the homeserver service (sites stack, Traefik labels)
+.github/workflows/        test + publish image to ghcr; daily dependency bumps
 ```
 
-This starts a server on a spare port and plays through a game with simulated players. It needs internet access to reach iTunes.
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Phones can't join (local) | Use the LAN address the server prints, same Wi-Fi, firewall allows Node, no Wi-Fi client isolation |
+| No "share" button / can't scratch the record | You're on plain `http://`; put it behind HTTPS |
+| Players keep dropping or the game freezes behind a proxy | The proxy isn't passing websocket upgrades |
+| A song is skipped or there's no sound | iTunes had no preview for it, or the server couldn't reach iTunes (rate limit / offline) |
+| `needledrop.omersher.com` gives a Traefik 404 | The container is unhealthy or still starting, or the labels are wrong |
+| The hostname doesn't resolve | No DNS record yet: `hs plan` / `hs sync`, then wait 1 to 2 minutes |
 
 ## Notes
 
