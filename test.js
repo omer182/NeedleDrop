@@ -100,7 +100,8 @@ try {
   c.send({ t: 'ping' });
   await c.until(m => m.pong);
 
-  // game over -> players vote for another round -> host starts it (WIN=1: first resolve ends the game)
+  // game over -> players vote for another round -> host starts it (WIN=1: the first card won ends the game.
+  // X takes the gap before their starting card and Y steals the one after it, so one of them always wins it)
   const srv2 = spawn('node', ['server.js'], { env: { ...process.env, PORT: PORT + 1, WIN: 1, COUNTDOWN: 0, FIRST: 0 }, stdio: 'ignore' });
   await new Promise(r => setTimeout(r, 500));
   const x = player2(PORT + 1), yy = player2(PORT + 1);
@@ -113,8 +114,9 @@ try {
   await x.until(m => m.phase === 'guess');
   x.send({ t: 'place', index: 0 });
   await yy.until(m => m.phase === 'steal');
-  yy.send({ t: 'steal', index: null });
-  await yy.until(m => m.phase === 'over');
+  yy.send({ t: 'steal', index: 1 });
+  const over = await yy.until(m => m.phase === 'over');
+  assert.ok(over.players.some(p => p.score === 1), 'one card won ends a WIN=1 game');
   yy.send({ t: 'vote' });
   assert.equal((await x.until(m => m.players[1].ready)).players[1].ready, true, 'vote is broadcast');
   // host changes the rules between games; values are clamped; others can't
