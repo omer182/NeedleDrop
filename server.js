@@ -21,6 +21,7 @@ const load = (file, he) => JSON.parse(readFileSync(new URL(file, import.meta.url
   .map(([artist, title, year, id, country]) => ({ artist, title, year, he, id, country }));
 const POOLS = { intl: load('./songs.json', false), he: load('./songs-he.json', true), rock: load('./songs-rock.json', false) };
 const REVEAL = +process.env.REVEAL || 4000; // ms the turn summary stays up before the next song
+const SUSPENSE = +process.env.SUSPENSE || 3200; // ms of drumroll before the answer when this card could win the game
 const COUNTDOWN = +(process.env.COUNTDOWN ?? 4000); // ms of 3-2-1-go before the first song of a game
 // a rock hit may also be in the international list: deal it once
 const songKey = s => `${s.artist}|${s.title}`.toLowerCase().replace(/\s*\(.*?\)/g, '').replace(/[^\p{L}\p{N}|]+/gu, '');
@@ -118,7 +119,9 @@ function broadcast(room) {
   const placeLeft = phase === 'guess' ? room.placeEnds - Date.now() : 0;
   const revealLeft = phase === 'reveal' ? room.revealEnds - Date.now() : 0;
   const startLeft = phase === 'loading' ? Math.max(0, (room.startEnds ?? 0) - Date.now()) : 0;
-  const msg = { code, phase, turn, win: room.settings.win, settings: room.settings, players, current: cur, result, guess, steals, stealLeft, placeLeft, revealLeft, startLeft, tv: !!room.screens };
+  const suspenseLeft = phase === 'reveal' || phase === 'over' ? Math.max(0, (room.suspenseEnds ?? 0) - Date.now()) : 0;
+  const matchPoint = suspenseLeft ? room.matchPoint : null;
+  const msg = { code, phase, turn, win: room.settings.win, settings: room.settings, players, current: cur, result, guess, steals, stealLeft, placeLeft, revealLeft, startLeft, suspenseLeft, matchPoint, tv: !!room.screens };
   room.players.forEach((p, you) => p.ws.readyState === 1 && p.ws.send(JSON.stringify({ ...msg, you })));
   for (const s of room.screens ?? []) if (s.readyState === 1) s.send(JSON.stringify({ ...msg, you: -1 })); // TV = watcher, not a player
 }
@@ -143,6 +146,11 @@ function resolve(room) {
   if (room.phase !== 'steal') return;
   clearTimeout(room.timer);
   const active = room.players[room.turn], song = room.current, y = song.year;
+  // match point: the guesser or a stealer is one card from winning. Every screen holds the answer for a drumroll first
+  // (win or not, so the pause itself gives nothing away)
+  const onMatch = [...new Set([room.guess != null && active, ...room.steals.map(s => s.player)])].filter(p => p && p.cards.length === room.settings.win - 1);
+  room.suspenseEnds = onMatch.length ? Date.now() + SUSPENSE : 0;
+  room.matchPoint = onMatch.map(p => p.name);
   const fits = (cards, i) => (i === 0 || cards[i - 1].year <= y) && (i === cards.length || y <= cards[i].year);
   const ok = room.guess != null && fits(active.cards, room.guess); // null = ran out of time
   // for the turn summary: every steal attempt and whether its spot was right
@@ -160,14 +168,27 @@ function resolve(room) {
   const bonus = ok && active.streak >= STREAK && room.settings.tokens > 0;
   if (bonus) { active.tokens++; active.streak = 0; }
   room.result = { ok, index: room.guess, thief: thief?.name ?? null, player: active.name, stealers, timeout: room.guess == null, bonus };
-  room.phase = room.players.some(p => p.cards.length >= room.settings.win) ? 'over' : 'reveal';
-  if (room.phase === 'reveal') { // everyone sees the summary for a moment, then the next song starts by itself
-    const run = room.run;
-    room.revealEnds = Date.now() + REVEAL;
-    room.timer = setTimeout(() => room.phase === 'reveal' && room.run === run && advance(room), REVEAL);
+  // everyone sees the round's result first (after the match-point drumroll, if any). Then the next song, or the winner
+  const won = room.players.some(p => p.cards.length >= room.settings.win);
+  room.phase = 'reveal';
+  const run = room.run;
+  const hold = REVEAL + (room.suspenseEnds ? SUSPENSE : 0);
+  room.revealEnds = Date.now() + hold;
+  room.timer = setTimeout(() => {
+    if (room.phase !== 'reveal' || room.run !== run) return;
+    if (won) { room.phase = 'over'; room.suspenseEnds = 0; return broadcast(room); }
+    advance(room);
+  }, hold);
+  if (!won) {
     // look up the next player's song while the summary shows, so it starts the moment the summary ends
     const next = room.players[(room.turn + 1) % room.players.length];
-    room.prefetch = { player: next, song: draw(room, new Set(next.cards.map(c => c.year))) };
+    const pre = room.prefetch = { player: next, song: draw(room, new Set(next.cards.map(c => c.year))) };
+    // screens download the next clip while the summary shows, so it starts the moment its turn does
+    pre.song.then(song => {
+      if (!song?.preview || room.prefetch !== pre) return;
+      const msg = JSON.stringify({ preload: song.preview });
+      for (const ws of [...room.players.map(p => p.ws), ...(room.screens ?? [])]) if (ws.readyState === 1) ws.send(msg);
+    });
   }
   broadcast(room);
 }
