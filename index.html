@@ -96,6 +96,7 @@
   .avatars::-webkit-scrollbar { display: none; }
   .avatars button { aspect-ratio: 3 / 4; padding: 6px 4px 2px; border-radius: 18px; cursor: pointer; background: var(--glass); border: 2px solid var(--line); transition: .2s; }
   .avatars button img { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+  .avatars button.taken { opacity: .22; filter: grayscale(1); cursor: not-allowed; }
   .avatars button.sel { border-color: var(--accent); background: rgba(255,79,139,.14); box-shadow: 0 0 22px -8px var(--accent); }
   .av img { width: 80%; height: 80%; image-rendering: pixelated; border-radius: 50%; }
   .fig { width: 64px; height: 96px; image-rendering: pixelated; display: block; margin: 0 auto 4px; animation: bob 1.6s ease-in-out infinite alternate; }
@@ -271,6 +272,16 @@
      short enough to stay clear of them (no empty Players list, no second "scan the code" line) */
   body.tv .lobby-players > .kicker:first-child, body.tv #roster, body.tv #hostWait, body.tv .lobby-players > .reacts { display: none; }
   body.tv .lobby-players { display: flex; flex-direction: column; }
+  /* a phone in a TV room: the TV shows who's in. The phone shows the code, you dancing, and how to play
+     (plus the rules and Start for the host) */
+  .mydance { display: none; }
+  body.remote .mydance { display: flex; justify-content: center; margin: 18px 0 4px; }
+  .mydance figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .mydance img { height: 150px; aspect-ratio: 32 / 49; image-rendering: pixelated; transform-origin: 50% 100%; animation: var(--dance) var(--speed) steps(2) infinite alternate; }
+  .mydance figcaption { font: 800 15px Inter, sans-serif; padding: 4px 14px; border-radius: 99px; background: hsl(var(--h) 70% 42%); color: #fff; box-shadow: 0 6px 18px -6px hsl(var(--h) 90% 55%); }
+  .mydance figcaption .ic { display: none; }
+  body.remote #rosterHead, body.remote #roster, body.remote #shareWrap, body.remote #localWarn { display: none !important; }
+  body.remote:not(.host) #rulesHead, body.remote:not(.host) #settings { display: none; }
   body.tv .lobby-players > .howto { order: -1; margin: 0 0 6px; } /* how to play first, rules below */
   body.tv .lobby-players > .kicker { margin-top: 14px; } body.tv .howto .kicker { margin-top: 0; }
   body.tv .settings { gap: 6px; } body.tv .settings div { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
@@ -282,6 +293,9 @@
   .settings button { width: 36px; height: 36px; border-radius: 12px; border: 0; background: rgba(255,255,255,.1); color: var(--ink); font: 800 20px Inter, sans-serif; cursor: pointer; }
   .settings button:active { scale: .9; }
   .settings button:disabled { opacity: .25; cursor: default; }
+  .settings.ro { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .settings.ro div { min-height: 0; padding: 7px 12px; border-radius: 12px; font-size: 13px; gap: 6px; }
+  .settings.ro b { min-width: 0; font-size: 15px; }
   dialog .settings { margin-top: 6px; } dialog .kicker { text-align: left; margin: 18px 0 6px; }
 
   /* live reactions */
@@ -310,14 +324,18 @@
   .dancers::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6vh; opacity: .5; animation: floor 1s steps(2) infinite;
     background: repeating-linear-gradient(90deg, rgba(255,79,139,.45) 0 6vw, rgba(124,92,255,.45) 6vw 12vw); }
   @keyframes floor { to { background-position: 6vw 0; } }
-  .dancers img { position: relative; height: 19vh; aspect-ratio: 32 / 49; image-rendering: pixelated; transform-origin: 50% 100%; animation: var(--dance) var(--speed) steps(2) infinite alternate; }
+  .dancers figure { position: relative; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 1vh; animation: rise .5s cubic-bezier(.3,1.6,.5,1) backwards; }
+  .dancers img { position: relative; height: 17vh; aspect-ratio: 32 / 49; image-rendering: pixelated; transform-origin: 50% 100%; animation: var(--dance) var(--speed) steps(2) infinite alternate; }
+  .dancers figcaption { display: flex; align-items: center; gap: .6vh; font: 800 2.4vh Inter, sans-serif; padding: .4vh 1.4vh; border-radius: 99px; white-space: nowrap;
+    background: hsl(var(--h) 70% 42%); color: #fff; box-shadow: 0 .6vh 2vh -.6vh hsl(var(--h) 90% 55%); }
+  .dancers figcaption .ic { height: 2.2vh; display: none; } .dancers figure:first-child figcaption .ic { display: inline; }
   @keyframes hop { to { translate: 0 -3vh; } }
   @keyframes sway { from { rotate: -10deg; } to { rotate: 10deg; } }
   @keyframes slide { from { translate: -2vw 0; } to { translate: 2vw 0; } }
   /* flip snaps between facing left and right: a smooth or stepped flip passes through scale 0, where the dancer vanishes */
   @keyframes flip { 0% { scale: 1 1; animation-timing-function: step-end; } 50% { scale: -1 1; animation-timing-function: step-end; } 100% { scale: 1 1; } }
   @keyframes squash { from { scale: 1.12 .88; } to { scale: .94 1.08; } }
-  body.tv main:has(#lobby:not(.hidden)) { padding-bottom: 26vh; }
+  body.tv main:has(#lobby:not(.hidden)) { padding-bottom: calc(26vh / var(--z, 1)); } /* main is zoomed: keep the dancers' space at 26vh on screen */
 
   /* TV mode */
   /* TV mode card on the menu: gradient border, TV icon, arrow */
@@ -337,7 +355,7 @@
   .qr p { color: var(--dim); font-weight: 600; margin: 10px 0 0; }
   .tv-note { display: none; }
   /* phones in a TV room are remotes: the TV has the record and the sound */
-  .remote .deck, .remote .everyone { display: none; }
+  .remote .deck { display: none; }
   .remote .tv-note { display: block; text-align: center; font: 800 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin: 10px 0 -14px; }
   body.tv main { max-width: 1280px; zoom: var(--z, 1); padding: 20px 32px; }
   body.tv .actions, body.tv #shareWrap { display: none !important; }
@@ -355,6 +373,19 @@
   body.tv .players { zoom: 1.3; }
   body.tv .tl { margin: 0; }
   body.tv #toast { zoom: 1.6; }
+  /* TV game: the active timeline and all 4 players fit one screen, no scrolling */
+  body.tv { --chip: 34px; }
+  body.tv .everyone .kicker { margin: 4px 0 2px; }
+  body.tv .row { padding-top: 4px; padding-bottom: 4px; }
+  body.tv .row .who { width: 118px; display: flex; align-items: center; gap: 8px; text-align: left; }
+  body.tv .row .who .av { margin: 0; width: 30px; height: 30px; }
+  body.tv .tl { padding-top: 22px; padding-bottom: 8px; }
+  body.tv .tl-head { margin-top: 6px; }
+  /* TV summary: song and verdict on the left, the standings on the right */
+  body.tv #summary { zoom: calc(1.3 * var(--z, 1)); width: 720px; }
+  body.tv #summary:popover-open { display: grid; grid-template-columns: 1fr 300px; column-gap: 28px; align-items: start; text-align: center; }
+  body.tv #summary > :not(.lb) { grid-column: 1; }
+  body.tv #summary .lb { grid-column: 2; grid-row: 1 / span 8; align-self: center; margin: 0; padding: 0 0 0 26px; border-top: 0; border-left: 1px solid var(--line); }
 
   /* pixel icons (inline svg) */
   .ic { height: 1em; width: auto; vertical-align: -.14em; image-rendering: pixelated; }
@@ -393,6 +424,17 @@
   .settings .val { font: 800 15px Inter, sans-serif; min-width: 0; }
 
   /* turn summary: who got the card, who stole it, whose steal missed */
+  #summary .lb { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); display: grid; gap: 6px; text-align: left; }
+  #summary .lb li { display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 5px; border-radius: 99px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line);
+    font-weight: 700; font-size: 14px; position: relative; transition: background .4s, box-shadow .4s; }
+  #summary .lb li img { width: 28px; height: 28px; border-radius: 50%; image-rendering: pixelated; background: hsl(var(--h) 60% 45% / .5); }
+  #summary .lb .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #summary .lb .ct b { font: 800 17px var(--display); } #summary .lb .ct small { color: var(--dim); font-size: 11px; }
+  #summary .lb li.gain { background: hsl(var(--h) 60% 50% / .2); box-shadow: inset 0 0 0 1px hsl(var(--h) 90% 65% / .8); }
+  #summary .lb li.gain .ct b { color: var(--ok); animation: bump .5s; display: inline-block; }
+  #summary .lb li.up::after { content: '▲'; position: absolute; left: -16px; top: 50%; translate: 0 -50%; font-size: 11px; color: var(--ok); }
+  @keyframes bump { 40% { scale: 1.5; } }
+  #summary .bonus { margin: 8px auto 0; width: fit-content; padding: 4px 12px; border-radius: 99px; font-size: 13px; font-weight: 800; color: var(--gold); background: rgba(255,200,60,.12); box-shadow: inset 0 0 0 1px rgba(255,200,60,.35); }
   #summary { inset: 0; margin: auto; width: min(86vw, 340px); height: fit-content; text-align: center; padding: 18px 20px 20px; border-radius: 26px; cursor: pointer;
     background: linear-gradient(160deg, #2c2545f2, #14111ff2); box-shadow: 0 0 0 2px var(--c), 0 0 70px -10px var(--c), 0 40px 80px -20px #000;
     backdrop-filter: blur(10px); animation: summary 4s cubic-bezier(.3,1.6,.5,1) forwards; --c: var(--accent2); }
@@ -421,7 +463,7 @@
   @keyframes countPop { 0% { scale: 2.4; opacity: 0; } 22% { scale: 1; opacity: 1; } 78% { scale: .96; opacity: 1; } 100% { scale: .55; opacity: 0; } }
   @keyframes countRing { 0% { scale: .3; opacity: .9; } 100% { scale: 1.6; opacity: 0; } }
   @keyframes summary { 0% { opacity: 0; scale: .6; } 8%, 88% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: .92; } }
-  body.tv #summary { zoom: 1.6; }
+
 
   /* cover size drives the timeline */
   .tcard { width: calc(var(--cv) + 6px); } .cover, .slot { height: var(--cv); } .cover { width: var(--cv); }
@@ -464,8 +506,25 @@
     body:not(.tv) .row .who .av { width: 28px; height: 28px; }
     body:not(.tv) .actions { padding-top: 14px; }
   }
+  /* lobby + join form on phones: everything on one screen */
+  @media (max-width: 899px) and (orientation: portrait), (max-width: 899px) and (min-height: 541px), (max-width: 599px) {
+    body:not(.tv) .avatars { grid-template-columns: repeat(8, 1fr); gap: 6px; flex: none !important; min-height: 0; overflow: visible; -webkit-mask: none; mask: none; padding: 4px 0; margin: 0 0 4px; }
+    body:not(.tv) .avatars button { border-radius: 10px; padding: 3px 2px 1px; border-width: 1.5px; }
+    body:not(.tv) #form { justify-content: flex-start; }
+    body:not(.tv) .code span { width: 54px; height: 62px; font-size: 30px; border-radius: 14px; }
+    body:not(.tv) .roster { grid-template-columns: repeat(4, 1fr); gap: 6px; font-size: 13px; }
+    body:not(.tv) .roster .fig { width: 44px; height: 66px; }
+    body:not(.tv) #lobby .kicker { margin: 14px 0 8px; }
+    body:not(.tv) .settings { gap: 6px; } body:not(.tv) .settings:not(.ro) div { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
+    body:not(.tv) .howto { margin-top: 12px; } body:not(.tv) .howto li { padding: 7px 12px; font-size: 12.5px; line-height: 1.35; }
+    body:not(.tv) .wait { margin-top: 14px; }
+    body.remote .mydance img { height: min(150px, 17vh); }
+  }
+  /* the Start button floats at the bottom: keep the lobby clear of it */
+  body:not(.tv):has(#startBtn:not(.hidden)) main:has(#lobby:not(.hidden)) { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
   /* short phones (SE, landscape-ish): drop the reactions row to keep the timelines on screen */
-  @media (max-width: 899px) and (orientation: portrait) and (max-height: 700px) { body:not(.tv) .stage .reacts { display: none; } body:not(.tv) .stage { --d: min(26vw, 100px); } }
+  @media (max-width: 899px) and (orientation: portrait) and (max-height: 700px) { body:not(.tv) .stage .reacts { display: none; } body:not(.tv) .stage { --d: min(26vw, 100px); }
+    body:not(.tv) { --chip: 30px; --cv: 66px; } body:not(.tv) .row { padding-top: 3px; padding-bottom: 3px; } body:not(.tv) .row .who .av { width: 24px; height: 24px; } body:not(.tv) .tl { padding-top: 18px; } }
 
   /* desktop browsers (not TV mode): use the width. Record + song on the left, big timelines on the right */
   @media (min-width: 900px), (orientation: landscape) and (min-width: 600px) and (max-height: 540px) {
@@ -494,7 +553,7 @@
     body:not(.tv) .yr { font-size: 16px; }
     body:not(.tv) .slot { width: 44px; } body:not(.tv) .slot.pickable { width: 64px; } body:not(.tv) .rng { font-size: 10px; } body:not(.tv) .rng b { font-size: 14px; }
     body:not(.tv) .tl-head .kicker { font-size: 13px; }
-    body:not(.tv) .row { padding-top: 12px; padding-bottom: 12px; gap: 16px; } body:not(.tv) .row .who { width: 84px; font-size: 14px; } body:not(.tv) .score b { font-size: 24px; } body:not(.tv) .score span { font-size: 14px; } body:not(.tv) .row .who .av { width: 44px; height: 44px; }
+    body:not(.tv) .row { padding-top: 9px; padding-bottom: 9px; gap: 16px; } body:not(.tv) .row .who { width: 84px; font-size: 14px; } body:not(.tv) .score b { font-size: 24px; } body:not(.tv) .score span { font-size: 14px; } body:not(.tv) .row .who .av { width: 44px; height: 44px; }
     body:not(.tv) .chip b { font-size: 12px; }
     body:not(.tv) .actions { padding-bottom: 22px; }
     body:not(.tv) .actions .btn { max-width: 360px; }
@@ -543,11 +602,12 @@
       <div class="qr hidden" id="qrBox"><img id="qr" alt="QR code to join this room"><p>Scan with your phone to join</p></div>
       <p style="text-align:center;margin-top:16px" id="shareWrap"><button class="btn ghost" id="shareBtn" style="width:auto;padding:12px 22px">Invite friends</button></p>
       <p class="err hidden" id="localWarn" style="font-size:13px">You're on localhost, so this link only works on this computer. Open the game from your tunnel link to invite friends.</p>
+      <div class="mydance" id="myDance"></div>
     </div>
     <div class="lobby-players">
-      <p class="kicker">Players</p>
+      <p class="kicker" id="rosterHead">Players</p>
       <div class="roster" id="roster"></div>
-      <p class="kicker">Rules</p>
+      <p class="kicker" id="rulesHead">Rules</p>
       <div id="settings"></div>
       <p class="note hidden" id="lobbyMsg"></p>
       <p class="wait hidden" id="hostWait"></p>
@@ -849,6 +909,8 @@
   let myAvatar = FIGS[session()?.avatar] ? session().avatar : FIG_IDS[Math.random() * FIG_IDS.length | 0];
   const join = (name, room) => send({ t: 'join', name, room, id: deviceId, avatar: myAvatar });
 
+  let standBefore = null; // { name: cards } when this turn's song started: the summary animates from it
+  let peek = null; // TV: what the active player's phone shows right now { pick, scroll }
   let ws, state, prev = {}, pick = null, stealDeadline = 0, placeDeadline = 0, autoLocked = false;
   let shownGhosts = new Set(); // pick/steal cards already on screen: they don't replay their pop-in on re-render
   let tvMode = false; // this screen is the room's TV: watches and plays the music, isn't a player
@@ -856,10 +918,26 @@
   const fitTV = () => {
     document.body.style.setProperty('--z', Math.max(.8, Math.min(innerWidth / 1280, innerHeight / 760)).toFixed(2)); // small screens shrink a little so the lobby clears the dancers
     const zd = Math.min(innerWidth / 1440, innerHeight / 860);
-    document.body.style.setProperty('--zd', (innerHeight <= 540 && innerWidth > innerHeight ? Math.max(.5, Math.min(innerWidth / 1000, innerHeight / 600)) : Math.max(1, zd)).toFixed(2)); // desktop game view; landscape phones shrink it to fit
+    document.body.style.setProperty('--zd', (innerHeight <= 540 && innerWidth > innerHeight ? Math.max(.5, Math.min(innerWidth / 1000, innerHeight / 600)) : Math.max(.7, zd)).toFixed(2)); // desktop game view: scales up on big screens, down on short ones; landscape phones shrink it to fit
   };
   addEventListener('resize', fitTV);
   fitTV();
+  // no screen ever scrolls: if the menu, form or lobby is still taller than the window (small phone, short laptop,
+  // a TV at an odd size), shrink that screen until it fits
+  function fitPage() {
+    const sec = ['join', 'lobby'].map(id => document.getElementById(id)).find(el => el && !el.classList.contains('hidden'));
+    for (const id of ['join', 'lobby']) if (document.getElementById(id) !== sec) document.getElementById(id).style.zoom = '';
+    if (!sec) return;
+    sec.style.zoom = '';
+    let z = 1;
+    for (let k = 0; k < 5; k++) {
+      const over = document.documentElement.scrollHeight - innerHeight, h = sec.getBoundingClientRect().height;
+      if (over <= 1 || !h) break;
+      z = Math.max(.5, z * (h - over - 2) / h);
+      sec.style.zoom = z.toFixed(3);
+    }
+  }
+  addEventListener('resize', () => requestAnimationFrame(fitPage));
   // sends wait in a short queue while the socket is (re)connecting, instead of throwing
   let outbox = [];
   const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); else outbox = [...outbox.slice(-4), m]; };
@@ -1046,6 +1124,11 @@
       try { m = JSON.parse(e.data); } catch { return; }
       if (m.pong) return;
       if (m.react) return flyReact(m.react);
+      if (m.taken) { takenIcons = new Set(m.taken); if (!state) drawAvatars(); if (!m.error) return; }
+      if (m.peek) { // the active phone moved: show the same gap and scroll position on the TV
+        if (tvMode && state?.phase === 'guess' && m.peek.turn === state.turn) { peek = m.peek; render(); mirrorScroll(); }
+        return;
+      }
       $('err').textContent = m.error ?? '';
       if (m.error && $('modal').classList.contains('win')) $('modalText').textContent = m.error;
       const note = $('lobbyMsg'); // lobby errors (e.g. not enough players) show under the roster
@@ -1120,11 +1203,12 @@
   };
   deskMQ.onchange = placeActions;
   function render() {
+    requestAnimationFrame(fitPage);
     placeActions();
     requestAnimationFrame(() => edgeFades()); // after this render's layout: which timelines overflow now
     const { phase, players, you, turn, current, result, win, code } = state;
     const entered = phase !== prev.phase || turn !== prev.turn; // a new step started: run effects once
-    if (entered) pick = null;
+    if (entered) pick = peek = null;
     // someone else just stole the gap you had picked: it's not yours to take anymore
     if (pick !== null && phase === 'steal' && state.steals.some(s => s.index === pick)) pick = null;
     for (const s of ['join', 'lobby', 'game']) $(s).classList.toggle('hidden', s !== (phase === 'lobby' ? 'lobby' : 'game'));
@@ -1139,7 +1223,15 @@
       if ($('roomCode').textContent !== code) $('roomCode').innerHTML = [...code].map(c => `<span>${c}</span>`).join(''); // don't replay the intro
       $('settings').innerHTML = settingsHtml(isHost);
       $('howto').innerHTML = howtoHtml();
+      $('howto').classList.toggle('hidden', isHost);
       showDancers(tvMode);
+      $('rosterHead').textContent = `Players · ${players.length}/4`;
+      document.body.classList.toggle('host', isHost);
+      const meP = players[you];
+      if (state.tv && meP && $('myDance').dataset.k !== `${meP.name}:${meP.avatar}`) { // a phone in a TV room: just you, dancing
+        $('myDance').innerHTML = dancer(meP.avatar, meP.name);
+        $('myDance').dataset.k = `${meP.name}:${meP.avatar}`;
+      }
       const rosterHtml = players.map((p, i) => `<div><img class="fig" style="animation-delay:${-i * .4}s" src="${sprite(p.avatar)}" alt="">${i === 0 ? icon('crown') + ' ' : ''}${esc(p.name)}</div>`).join('');
       if ($('roster').dataset.html !== rosterHtml) $('roster').innerHTML = $('roster').dataset.html = rosterHtml; // don't replay the pop-in on every update
       prev = { phase, turn };
@@ -1198,8 +1290,10 @@
     for (let i = 0; i <= c.length; i++) {
       const who = marks(i);
       if (pick === i) h += ghost(i, [{ p: me, steal: !placing }], true);
+      else if (tvMode && phase === 'guess' && peek?.pick === i) h += ghost(i, [{ p: active, steal: false }], false);
       else if (who?.length) h += ghost(i, who, false);
       else if (placing || (canSteal && i !== state.guess)) h += `<button class="slot pickable" data-i="${i}"><span class="rng">${rangeHtml(i)}</span></button>`;
+      else if (tvMode && phase === 'guess') h += `<div class="slot pickable"><span class="rng">${rangeHtml(i)}</span></div>`; // same gaps as their phone
       else h += '<i class="gap"></i>';
       if (i < c.length) h += card(c[i], entered && revealed && result?.ok && result.index === i ? 'new' : ''); // drop-in plays once
     }
@@ -1230,6 +1324,7 @@
       autoLocked = false;
       if (phase === 'loading' && state.startLeft > 0) countdown(state.startLeft);
       else if (phase !== 'loading') stopCountdown();
+      if (phase === 'guess') standBefore = Object.fromEntries(players.map(p => [p.name, p.cards.length]));
       if (phase === 'guess' && mine) navigator.vibrate?.(120);
       if (phase === 'guess') { const tl = $('tl'); tl.scrollLeft = (tl.scrollWidth - tl.clientWidth) / 2; }
       if (revealed) {
@@ -1249,16 +1344,16 @@
 
   // rules panel. The server clamps values, the disabled buttons just show where the limits are.
   const RULE_UI = [['win', 'Cards to win', v => v, 1, 3, 20], ['tokens', 'Steals each', v => v || 'Off', 1, 0, 10], ['steal', 'Time to steal', v => `${v}s`, 5, 5, 60], ['place', 'Time to place', v => `${v}s`, 5, 10, 60]];
-  const MUSIC = [['mix', 'Mix'], ['intl', 'Global'], ['he', 'Israeli']];
+  const MUSIC = [['mix', 'Mix'], ['intl', 'Global'], ['he', 'Israeli'], ['rock', 'Rock']];
   const howtoHtml = () => {
     const { win, tokens, place, steal } = state.settings;
     return `<p class="kicker">How to play</p><ol>
       <li>${icon('note')}<span><b>A song plays</b> for everyone. Guess what year it's from.</span></li>
       <li>${icon('vinyl')}<span><b>On your turn</b>, drop it into your timeline, before, between or after your years. ${place}s to decide.</span></li>
-      ${tokens ? `<li>${icon('mask')}<span><b>Think they're wrong?</b> Steal another gap within ${steal}s. Right gap, and the card is yours. ${tokens} steal${tokens > 1 ? 's' : ''} each, so pass when unsure.</span></li>` : ''}
+      ${tokens ? `<li>${icon('mask')}<span><b>Think they're wrong?</b> Steal another gap within ${steal}s. Right gap, and the card is yours and you keep the steal. Miss, and it's gone. ${tokens} steal${tokens > 1 ? 's' : ''} each, plus one more for every 3 right in a row.</span></li>` : ''}
       <li>${icon('trophy')}<span><b>First to ${win} cards</b> wins.</span></li></ol>`;
   };
-  const settingsHtml = edit => `<div class="settings"><div><span>Songs</span>${edit
+  const settingsHtml = edit => `<div class="settings ${edit ? '' : 'ro'}"><div><span>Songs</span>${edit
       ? `<span class="seg">${MUSIC.map(([k, l]) => `<button data-music="${k}" class="${state.settings.music === k ? 'on' : ''}">${l}</button>`).join('')}</span>`
       : `<b class="val">${MUSIC.find(([k]) => k === state.settings.music)?.[1] ?? 'Mix'}</b>`}</div>${RULE_UI.map(([k, label, fmt, step, min, max]) => {
     const v = state.settings[k], btn = (d, txt, off) => edit ? `<button data-set="${k}" data-d="${d}" aria-label="${label} ${txt === '+' ? 'up' : 'down'}" ${off ? 'disabled' : ''}>${txt}</button>` : '';
@@ -1291,17 +1386,27 @@
 
   // TV lobby dance floor
   const DANCES = ['hop', 'sway', 'slide', 'flip', 'squash'];
-  const dancer = id => `<img src="${sprite(id)}" alt="" style="--dance:${DANCES[Math.random() * DANCES.length | 0]};--speed:${(.38 + Math.random() * .3).toFixed(2)}s;animation-delay:-${Math.random().toFixed(2)}s">`;
+  const dancer = (id, name) => `<figure data-k="${esc(name ?? '')}:${id}" style="--h:${name ? hue(name) : 0}"><img src="${sprite(id)}" alt="" style="--dance:${DANCES[Math.random() * DANCES.length | 0]};--speed:${(.38 + Math.random() * .3).toFixed(2)}s;animation-delay:-${Math.random().toFixed(2)}s">${name ? `<figcaption>${icon('crown')}${esc(name)}</figcaption>` : ''}</figure>`;
   function showDancers(on) {
-    const d = $('dancers');
-    // a small crew of 3-4 random musicians, picked when the lobby opens and kept for the whole wait
-    if (on && d.classList.contains('hidden')) d.innerHTML = FIG_IDS.toSorted(() => Math.random() - .5).slice(0, 3 + (Math.random() * 2 | 0)).map(id => dancer(id)).join('');
+    const d = $('dancers'), ps = on ? state.players : [];
+    if (on && ps.length) { // the players who joined dance, each with their name; the host wears the crown
+      const keys = ps.map(p => `${esc(p.name)}:${p.avatar}`);
+      if (d.dataset.keys !== keys.join('|')) { // someone joined or left: keep everyone else mid-move
+        const old = new Map([...d.querySelectorAll('figure')].map(f => [f.dataset.k, f]));
+        const tmp = document.createElement('div');
+        d.replaceChildren(...ps.map((p, i) => old.get(keys[i]) ?? (tmp.innerHTML = dancer(p.avatar, p.name), tmp.firstChild)));
+        d.dataset.keys = keys.join('|');
+      }
+    } else if (on && (d.classList.contains('hidden') || d.dataset.keys)) { // nobody yet: a small crew of 3-4 random musicians
+      d.innerHTML = FIG_IDS.toSorted(() => Math.random() - .5).slice(0, 3 + (Math.random() * 2 | 0)).map(id => dancer(id)).join('');
+      d.dataset.keys = '';
+    }
     d.classList.toggle('hidden', !on);
   }
   setInterval(() => { // same crew, new moves: every few seconds one of them switches dance
-    const d = $('dancers');
-    if (d.classList.contains('hidden')) return;
-    d.children[Math.random() * d.children.length | 0].style.setProperty('--dance', DANCES[Math.random() * DANCES.length | 0]);
+    const imgs = $('dancers').querySelectorAll('img');
+    if ($('dancers').classList.contains('hidden') || !imgs.length) return;
+    imgs[Math.random() * imgs.length | 0].style.setProperty('--dance', DANCES[Math.random() * DANCES.length | 0]);
   }, 2500);
 
   // short pop-up when a new turn starts, so nobody misses whose go it is
@@ -1355,8 +1460,13 @@
     const pl = r.player ?? players[state.turn]?.name ?? '';
     const cards = n => players.find(p => p.name === n)?.cards.length ?? 0;
     let cls, head, sub;
-    if (r.ok) { cls = 'ok'; head = `${who(pl)} nailed it! ${icon('check')}`; sub = `+1 card · ${cards(pl)}/${state.win}`; }
-    else if (r.thief) { cls = 'stolen'; head = `${who(r.thief)} stole it! ${icon('mask')}`; sub = `${who(pl)} ${r.timeout ? 'ran out of time' : 'missed'} · ${who(r.thief)} now ${who(r.thief) === 'You' ? 'have' : 'has'} ${cards(r.thief)}/${state.win}`; }
+    const streak = players.find(p => p.name === pl)?.streak ?? 0, steals = state.settings.tokens > 0;
+    let extra = '';
+    if (r.ok) { cls = 'ok'; head = `${who(pl)} nailed it! ${icon('check')}`; sub = `+1 card · ${cards(pl)}/${state.win}`;
+      if (r.bonus) extra = `3 in a row! +1 steal ${icon('mask')}`;
+      else if (steals && streak === 2) extra = `2 in a row · one more for a bonus steal`; }
+    else if (r.thief) { cls = 'stolen'; head = `${who(r.thief)} stole it! ${icon('mask')}`; sub = `${who(pl)} ${r.timeout ? 'ran out of time' : 'missed'} · ${who(r.thief)} now ${who(r.thief) === 'You' ? 'have' : 'has'} ${cards(r.thief)}/${state.win}`;
+      extra = `The steal comes back ${icon('mask')}`; }
     else { cls = 'bad'; head = `${who(pl)} ${r.timeout ? 'ran out of time' : 'missed'} ${icon('cross')}`; sub = (r.stealers ?? []).length ? 'Nobody got it' : 'Nobody gets the card'; }
     const tries = (r.stealers ?? []).filter(t => t.name !== r.thief)
       .map(t => `<li class="${t.ok ? 'hit' : 'miss'}">${face(t.name)}${who(t.name)}${t.ok ? ' had it right too' : "'s steal missed"}</li>`).join('');
@@ -1364,12 +1474,44 @@
     el.className = cls;
     el.innerHTML = `<div class="art" style="${art(s)}"><span class="yr">${s.year}</span></div>
       <div class="song" dir="auto">${esc(s.title)}</div><div class="by" dir="auto">${esc(s.artist)}</div>
-      <h3>${head}</h3><p class="sub">${sub}</p>${tries ? `<ul>${tries}</ul>` : ''}`;
+      <h3>${head}</h3><p class="sub">${sub}</p>${extra ? `<p class="bonus">${extra}</p>` : ''}${tries ? `<ul>${tries}</ul>` : ''}
+      <ol class="lb">${standings()}</ol>`;
     $('toast').hidePopover?.();
     el.hidePopover?.(); el.showPopover?.();
     el.getAnimations().forEach(a => (a.currentTime = 0));
     clearTimeout(summaryTimer);
     summaryTimer = setTimeout(() => el.hidePopover?.(), 4000);
+    clearTimeout(standT);
+    standT = setTimeout(reorder, 1100);
+  }
+  // leaderboard in the summary, Kahoot style: drawn in the order before this song, then whoever gained a card
+  // counts up and anyone who overtook slides above the players they passed
+  let standT;
+  const ranked = count => state.players.toSorted((a, b) => count(b) - count(a) || state.players.indexOf(a) - state.players.indexOf(b));
+  const before = p => standBefore?.[p.name] ?? p.cards.length;
+  function standings() {
+    const { players, you, win } = state;
+    return ranked(before).map(p => `<li data-n="${esc(p.name)}" style="--h:${hue(p.name)}"><img src="${sprite(p.avatar, 'head')}" alt="">
+      <span class="nm">${p === players[you] ? 'You' : esc(p.name)}</span><span class="ct"><b>${before(p)}</b><small>/${win}</small></span></li>`).join('');
+  }
+  function reorder() {
+    const ol = document.querySelector('#summary .lb');
+    if (!ol) return;
+    const items = new Map([...ol.children].map(li => [li.dataset.n, li]));
+    const first = new Map([...items].map(([n, li]) => [n, li.getBoundingClientRect().top]));
+    const oldRank = [...items.keys()];
+    const now = ranked(p => p.cards.length);
+    now.forEach((p, i) => {
+      const li = items.get(esc(p.name));
+      if (!li) return;
+      ol.append(li);
+      if (p.cards.length > before(p)) { li.classList.add('gain'); li.querySelector('.ct b').textContent = p.cards.length; }
+      if (i < oldRank.indexOf(esc(p.name))) li.classList.add('up');
+    });
+    for (const [n, li] of items) {
+      const dy = first.get(n) - li.getBoundingClientRect().top;
+      if (dy) li.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 650, easing: 'cubic-bezier(.3,1.3,.5,1)' });
+    }
   }
   $('summary').onclick = () => $('summary').hidePopover?.();
 
@@ -1474,6 +1616,7 @@
 
   // back to the main menu; name + icon are kept for next time
   function goMenu() {
+    requestAnimationFrame(fitPage);
     localStorage.session = JSON.stringify({ name: session()?.name, avatar: myAvatar });
     localStorage.removeItem('tvRoom');
     tvMode = false;
@@ -1495,6 +1638,7 @@
   }
 
   function showForm(m) {
+    requestAnimationFrame(fitPage);
     mode = m;
     $('menu').classList.toggle('hidden', !!m);
     $('form').classList.toggle('hidden', !m);
@@ -1506,10 +1650,16 @@
       : roomParam ? `You've been invited to room ${roomParam}!` : 'Enter the 4-letter room code.';
     $('joinBtn').textContent = m === 'host' ? 'Create room' : `Join room${roomParam ? ` ${roomParam}` : ''}`;
     (m === 'join' && !roomParam ? $('code') : $('name')).focus();
+    takenIcons = new Set();
+    if (m === 'join' && roomParam) send({ t: 'taken', room: roomParam });
+    drawAvatars();
   }
+  let takenIcons = new Set(); // icons other players in the room you're joining already have
   const drawAvatars = () => {
-    $('avatars').innerHTML = FIG_IDS.map(id =>
-      `<button class="${id === myAvatar ? 'sel' : ''}" data-av="${id}" aria-label="${FIGS[id][0]}"><img src="${sprite(id)}" alt=""></button>`).join('');
+    if (takenIcons.has(myAvatar)) myAvatar = FIG_IDS.find(id => !takenIcons.has(id)) ?? myAvatar;
+    $('avatars').innerHTML = FIG_IDS.map(id => takenIcons.has(id)
+      ? `<button class="taken" disabled aria-label="${FIGS[id][0]} (taken)"><img src="${sprite(id)}" alt=""></button>`
+      : `<button class="${id === myAvatar ? 'sel' : ''}" data-av="${id}" aria-label="${FIGS[id][0]}"><img src="${sprite(id)}" alt=""></button>`).join('');
     $('avName').textContent = FIGS[myAvatar][0];
   };
   $('avatars').onclick = e => {
@@ -1526,7 +1676,10 @@
   });
   $('joinMenuBtn').onclick = () => showForm('join');
   $('backBtn').onclick = () => showForm(null);
-  $('code').oninput = () => ($('code').value = $('code').value.toUpperCase().replace(/[^A-Z]/g, ''));
+  $('code').oninput = () => {
+    $('code').value = $('code').value.toUpperCase().replace(/[^A-Z]/g, '');
+    if ($('code').value.length === 4) send({ t: 'taken', room: $('code').value });
+  };
   if (roomParam) { $('code').value = roomParam; showForm('join'); }
   $('joinBtn').onclick = () => {
     const code = mode === 'host' ? '' : $('code').value;
@@ -1553,9 +1706,10 @@
   $('track').onclick = e => {
     const i = e.target.closest('[data-i]')?.dataset.i;
     if (i == null) return;
-    if (+i === pick) { pick = null; return render(); } // tapping your own pick again takes it back
+    if (+i === pick) { pick = null; render(); return sendPeek(); } // tapping your own pick again takes it back
     pick = +i;
     render();
+    sendPeek();
     document.querySelector('button.tcard.ghost')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   };
   const edgeFade = el => {
@@ -1564,7 +1718,28 @@
     el.style.setProperty('--fr', more > 2 && x < more - 2 ? '48px' : '0px');
   };
   const edgeFades = () => document.querySelectorAll('.tl, .strip').forEach(edgeFade);
-  addEventListener('scroll', e => e.target.matches?.('.tl, .strip') && edgeFade(e.target), true);
+  addEventListener('scroll', e => {
+    if (!e.target.matches?.('.tl, .strip')) return;
+    edgeFade(e.target);
+    if (e.target.id === 'tl') sendPeek();
+  }, true);
+  // your turn: tell the TV which gap you're on and where your timeline is scrolled, a few times a second at most
+  let peekT = 0, peekQ;
+  function sendPeek() {
+    if (!state?.tv || tvMode || state.phase !== 'guess' || state.turn !== state.you) return;
+    clearTimeout(peekQ);
+    const go = () => {
+      peekT = Date.now();
+      const tl = $('tl'), more = tl.scrollWidth - tl.clientWidth;
+      send({ t: 'peek', pick, scroll: more > 0 ? +(tl.scrollLeft / more).toFixed(3) : 0 });
+    };
+    const wait = 120 - (Date.now() - peekT);
+    if (wait <= 0) go(); else peekQ = setTimeout(go, wait);
+  }
+  function mirrorScroll() {
+    const tl = $('tl'), more = tl.scrollWidth - tl.clientWidth;
+    if (more > 0) tl.scrollTo({ left: peek.scroll * more, behavior: 'smooth' });
+  }
   addEventListener('resize', edgeFades);
   // mouse: drag a timeline sideways like on a phone, and the wheel scrolls it sideways too.
   // A drag doesn't count as a click, so it never picks a gap by accident.
@@ -1598,6 +1773,7 @@
     }
   }, 250);
   connect();
+  requestAnimationFrame(fitPage); document.fonts?.ready.then(fitPage); // first paint, then again once the web fonts are in
 </script>
 </body>
 </html>

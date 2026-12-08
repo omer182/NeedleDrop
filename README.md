@@ -1,6 +1,6 @@
 # Needle Drop
 
-A multiplayer music timeline party game in the browser. Everyone hears the same song, and the player whose turn it is drops it into the right spot on their timeline of years. Think they got it wrong? Spend a coin to **steal** it. The first to fill their timeline wins.
+A multiplayer music timeline party game in the browser. Everyone hears the same song, and the player whose turn it is drops it into the right spot on their timeline of years. Think they got it wrong? Bet a steal on another spot to **steal** it. The first to fill their timeline wins.
 
 No app to install and no cards to scan: the songs play right in the page, and phones join with a 4-letter room code, an invite link or a QR code.
 
@@ -57,9 +57,10 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 
 - **Phones as controllers:** host a room, share the link, and play together with live updates.
 - **TV mode:** open the game on a TV or laptop and it becomes the stage. It shows a QR code to join, plays the music and shows everyone's timelines.
-- **Stealing:** when it's someone else's turn, spend a coin to bet on a different spot. If they're wrong and you're right, the card is yours.
-- **International, Israeli or both:** the host picks the song list (Mix, Global or Israeli) in the lobby.
-- **Turn summary:** after every drop, a card shows the song and year and who won it: nailed it, missed, or stolen (and whose steals missed).
+- **Stealing:** when it's someone else's turn, bet a steal on a different spot. If they're wrong and you're right, the card is yours and you get the steal back; a missed steal is gone. Three right in a row on your own turns earns an extra steal.
+- **Pick the music:** the host picks the song list in the lobby: Mix (everything), Global, Israeli or Rock.
+- **Turn summary:** after every drop, a card shows the song and year and who won it: nailed it, missed, or stolen (and whose steals missed), with the standings underneath. Whoever overtakes someone slides up past them.
+- **TV mirrors the active phone:** while a player picks a spot, the TV shows the same gap and scrolls their timeline along with their phone. In the TV lobby, everyone who joins dances along the bottom with their name.
 - **Fair draws:** you're never dealt a song from a year that's already on your timeline, so a drop is never a tie.
 - **Rules you can tweak:** the host sets the cards needed to win, the steals per player, the time to place and the steal timer.
 - **Smooth song changes and a volume slider:** the old song fades out before the next one starts; on a computer there's a volume slider under the record.
@@ -90,10 +91,10 @@ The server also prints its LAN address (e.g. `http://192.168.1.20:3000`) for pho
 
 1. **Host**: open the site and tap **Host a game**. For TV mode, open it on the TV/laptop and pick **TV mode**; it shows the room code and a QR code.
 2. **Join**: everyone scans the QR, opens the invite link (`/?room=CODE`), or types the 4-letter code. Pick a name and an avatar.
-3. **Rules** (host, in the lobby): songs (Mix, Global or Israeli), cards to win (3 to 20, default 10), steals per player (0 to 10, default 3; 0 turns stealing off), the time to place (10 to 60 seconds, default 30, the length of the song preview) and the steal timer (5 to 60 seconds, default 15).
+3. **Rules** (host, in the lobby, 2 to 4 players): songs (Mix, Global, Israeli or Rock), cards to win (3 to 20, default 10), steals per player (0 to 10, default 3; 0 turns stealing off), the time to place (10 to 60 seconds, default 30, the length of the song preview) and the steal timer (5 to 60 seconds, default 15).
 4. **Start**: a 3, 2, 1 countdown plays on every screen, and everyone gets one card with its year showing, to anchor their timeline.
-5. **Each turn**: a song plays on every phone (in TV mode, on the TV). On iPhones the first tap anywhere turns the sound on. The active player drops it into their timeline, before, between or after the years they already have. A spot they picked but didn't lock in is locked in for them when time runs out; with no spot picked the turn is a miss.
-6. **Steal window**: everyone else can spend a coin to bet on a different spot, or pass ("Not stealing") to keep the coin and speed the round up. The first stealer with the right spot takes the card.
+5. **Each turn** (a random player goes first): a song plays on every phone (in TV mode, on the TV). On iPhones the first tap anywhere turns the sound on. The active player drops it into their timeline, before, between or after the years they already have. A spot they picked but didn't lock in is locked in for them when time runs out; with no spot picked the turn is a miss.
+6. **Steal window**: everyone else can bet a steal on a different spot (one stealer per spot), or pass to save it and speed the round up. The first stealer with the right spot takes the card and keeps the steal. Three right in a row on your own turns earns another steal.
 7. **Reveal**: a turn summary shows the song, its year and who got the card. If nobody did, it's discarded. After a few seconds the next player's turn starts by itself.
 8. First to the target wins (or the most cards if the deck runs out). Everyone votes **in** for another round, and the host starts it.
 
@@ -166,12 +167,13 @@ Rooms live in memory, so restarting the server ends any games in progress. Rooms
 
 Two lists, picked in the lobby (**Mix** deals from both):
 
-- [`songs.json`](songs.json): about 1,000 international hits from 1957 to 2025, mostly the top 15 of each year's Billboard Year-End Hot 100. Each one is `["Artist", "Title", Year, iTunesTrackId]`, pinned to the original track; a few older entries have no track id and are found by searching for the artist and title.
+- [`songs.json`](songs.json): 620 international hits, the ones people still play most: the 100 most-played songs of each decade from the 1970s on, and the 20 most-played of the 1950s and 60s. "Most-played" means the track's popularity rank on Deezer, among each year's Billboard Year-End Hot 100 top 40 plus a hand-picked set of classics. Each one is `["Artist", "Title", Year, iTunesTrackId]`, pinned to the original track; the classics have no track id and are found by searching for the artist and title. The year is the original release, also for songs that charted years later.
+- [`songs-rock.json`](songs-rock.json): 100 rock hits, 5 each from 20 bands (blink-182, Linkin Park, Metallica, Nirvana, Red Hot Chili Peppers, Foo Fighters and more): each band's most-played songs on Deezer, from different years where possible, as `["Artist", "Title", Year, iTunesTrackId]`. They're also part of Global and Mix; a song in both lists is dealt once.
 - [`songs-he.json`](songs-he.json): 100 famous Israeli songs (many from the annual Hebrew hit parade), each one `["אמן", "שם השיר", Year, iTunesTrackId]` (plus `"US"` when the track is only in the US store). The Israeli store returns artist names in English and often ranks a later compilation first, so each song is pinned to the original recording's track id and fetched with the iTunes Lookup API.
 
 To add an Israeli song: search `https://itunes.apple.com/search?country=IL&entity=song&term=<artist> <title>`, pick the original studio recording (its `releaseDate` year should match the real release), and add its `trackId`.
 
-Songs without an iTunes preview are skipped. The years come from `songs.json`, not iTunes, because iTunes often lists the date of a re-release or compilation.
+Songs without an iTunes preview are skipped. The years come from the song lists, not iTunes, because iTunes often lists the date of a re-release or compilation.
 
 ## Project structure
 
@@ -179,6 +181,7 @@ Songs without an iTunes preview are skipped. The years come from `songs.json`, n
 server.js       HTTP + WebSocket server: rooms, turns, steals, scoring, reactions, heartbeat, /qr
 index.html      the whole client: lobby, phone, desktop and TV views, turntable, avatars, turn summary
 songs.json      international songs
+songs-rock.json rock songs (also dealt in Global and Mix)
 songs-he.json   Israeli songs, pinned to iTunes track ids
 test.js         end-to-end game with simulated players over real sockets
 Dockerfile      node:24-alpine, runs as `node`, with a healthcheck

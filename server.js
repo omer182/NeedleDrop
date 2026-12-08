@@ -11,16 +11,22 @@ const RULES = {
   steal: { def: 15, min: 5, max: 60 }, // seconds the others get to steal after a placement
   place: { def: 30, min: 10, max: 60 }, // seconds the active player gets to lock in a spot (30 = one song preview)
 };
-// which songs to deal: international hits, Israeli hits, or both shuffled together
-const MUSIC = ['mix', 'intl', 'he'];
+// which songs to deal: everything shuffled together, international hits (rock included), Israeli hits, or just rock
+const MUSIC = ['mix', 'intl', 'he', 'rock'];
+const MAX_PLAYERS = 4; // one TV screen's worth: everyone's timeline fits without scrolling
+const STREAK = 3; // right answers in a row on your own turns that earn an extra steal
 const defaults = () => ({ ...Object.fromEntries(Object.entries(RULES).map(([k, r]) => [k, r.def])), music: 'mix' });
 const PORT = process.env.PORT || 3000;
 const load = (file, he) => JSON.parse(readFileSync(new URL(file, import.meta.url)))
   .map(([artist, title, year, id, country]) => ({ artist, title, year, he, id, country }));
-const POOLS = { intl: load('./songs.json', false), he: load('./songs-he.json', true) };
+const POOLS = { intl: load('./songs.json', false), he: load('./songs-he.json', true), rock: load('./songs-rock.json', false) };
 const REVEAL = +process.env.REVEAL || 4000; // ms the turn summary stays up before the next song
 const COUNTDOWN = +(process.env.COUNTDOWN ?? 4000); // ms of 3-2-1-go before the first song of a game
-POOLS.mix = [...POOLS.intl, ...POOLS.he];
+// a rock hit may also be in the international list: deal it once
+const songKey = s => `${s.artist}|${s.title}`.toLowerCase().replace(/\s*\(.*?\)/g, '').replace(/[^\p{L}\p{N}|]+/gu, '');
+const union = (...lists) => [...new Map(lists.flat().map(s => [songKey(s), s])).values()];
+POOLS.intl = union(POOLS.intl, POOLS.rock);
+POOLS.mix = union(POOLS.intl, POOLS.he);
 const rooms = new Map();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -101,7 +107,7 @@ function newRoom() {
 function broadcast(room) {
   const { code, phase, turn, current, result, guess } = room;
   const players = room.players.map(p => ({
-    name: p.name, avatar: p.avatar, cards: p.cards, tokens: p.tokens, online: p.ws.readyState === 1, acted: !!room.acted?.has(p), ready: !!room.votes?.has(p),
+    name: p.name, avatar: p.avatar, cards: p.cards, tokens: p.tokens, streak: p.streak ?? 0, online: p.ws.readyState === 1, acted: !!room.acted?.has(p), ready: !!room.votes?.has(p),
   }));
   const hidden = phase === 'guess' || phase === 'steal'; // hide the answer until resolved
   const cur = current && (hidden ? { preview: current.preview } : current);
@@ -126,6 +132,8 @@ function closeRoom(r, closed) {
 }
 
 const online = p => p.ws.readyState === 1;
+// icons already in a room: each player's icon is theirs alone
+const takenIcons = (r, except) => r.players.filter(q => q !== except).map(q => q.avatar).filter(Boolean);
 // everyone who could still steal has stolen or passed
 const allActed = room => room.players.every((p, i) => i === room.turn || room.acted.has(p) || !p.tokens || !online(p));
 
@@ -143,8 +151,13 @@ function resolve(room) {
   if (thief) {
     const i = thief.cards.findIndex(c => c.year > y);
     thief.cards.splice(i < 0 ? thief.cards.length : i, 0, song);
+    thief.tokens++; // a steal that lands gives the steal back: only missed steals cost you
   }
-  room.result = { ok, index: room.guess, thief: thief?.name ?? null, player: active.name, stealers, timeout: room.guess == null };
+  // STREAK right in a row on your own turns earns a steal (when stealing is on)
+  active.streak = ok ? (active.streak ?? 0) + 1 : 0;
+  const bonus = ok && active.streak >= STREAK && room.settings.tokens > 0;
+  if (bonus) { active.tokens++; active.streak = 0; }
+  room.result = { ok, index: room.guess, thief: thief?.name ?? null, player: active.name, stealers, timeout: room.guess == null, bonus };
   room.phase = room.players.some(p => p.cards.length >= room.settings.win) ? 'over' : 'reveal';
   if (room.phase === 'reveal') { // everyone sees the summary for a moment, then the next song starts by itself
     const run = room.run;
@@ -204,10 +217,11 @@ function place(room, index) {
 // starting cards also need cover art, so look them up like any other song
 async function startGame(room) {
   const run = room.run = (room.run ?? 0) + 1;
-  Object.assign(room, { votes: new Set(), phase: 'loading', turn: 0, current: null, result: null, guess: null, steals: [], acted: new Set(), prefetch: null });
+  Object.assign(room, { votes: new Set(), phase: 'loading', turn: process.env.FIRST ? +process.env.FIRST % room.players.length : Math.random() * room.players.length | 0, current: null, result: null, guess: null, steals: [], acted: new Set(), prefetch: null });
+  // turn above: a random player goes first, so joining first is no head start (tests pin it with FIRST)
   room.startEnds = Date.now() + COUNTDOWN; // everyone sees the same 3-2-1 while the cards are dealt
   room.deck = shuffle([...POOLS[room.settings.music]]);
-  for (const p of room.players) { p.cards = []; p.tokens = room.settings.tokens; }
+  for (const p of room.players) { p.cards = []; p.tokens = room.settings.tokens; p.streak = 0; }
   broadcast(room);
   for (const p of [...room.players]) {
     const s = await draw(room);
@@ -278,6 +292,12 @@ wss.on('connection', ws => {
       return;
     }
 
+    // the join form asks which icons a room already has, so it can grey them out
+    if (m.t === 'taken') {
+      const r = rooms.get(String(m.room ?? '').toUpperCase());
+      return ws.send(JSON.stringify({ taken: r ? takenIcons(r) : [], room: r?.code ?? null }));
+    }
+
     if (m.t === 'join') {
       const name = String(m.name ?? '').trim().slice(0, 20);
       const code = String(m.room ?? '').trim().toUpperCase();
@@ -287,11 +307,16 @@ wss.on('connection', ws => {
       // same name + same device = same player (phones drop sockets on lock screen, so rejoining takes the seat back).
       // A different device may take an offline seat (switched phones), but not one that's in use.
       const id = String(m.id ?? '');
-      const avatar = String(m.avatar ?? '').slice(0, 20); // sprite id, drawn by the client
+      let avatar = String(m.avatar ?? '').slice(0, 20); // sprite id, drawn by the client
       let p = r.players.find(p => p.name === name);
       if (p && p.id !== id && p.ws.readyState === 1) return err(`"${name}" is already in this room. Pick another name`);
+      if (avatar && takenIcons(r, p).includes(avatar)) { // someone else has this icon: a returning player keeps theirs, a new one picks again
+        if (p) avatar = p.avatar;
+        else return ws.send(JSON.stringify({ error: 'Someone in this room already has that icon. Pick another one', taken: takenIcons(r) }));
+      }
       if (p) Object.assign(p, { ws, id, avatar });
       else if (r.phase !== 'lobby') return err('Game already started');
+      else if (r.players.length >= MAX_PLAYERS) return err(`Room ${r.code} is full (${MAX_PLAYERS} players max)`);
       else r.players.push(p = { name, id, avatar, ws, cards: [] });
       room = r;
       me = p;
@@ -313,6 +338,16 @@ wss.on('connection', ws => {
       if (room.players[0] !== me) return err(`Only the host (${room.players[0].name}) can start the game`);
       if (room.players.length < 2) return err('You need at least 2 players to start. Invite a friend!');
       startGame(room);
+    }
+
+    // the active player's phone, live: which gap they're on and how far their timeline is scrolled.
+    // Only the TV needs it (it mirrors their screen), and it isn't game state, so it's relayed, not stored.
+    if (m.t === 'peek' && room.phase === 'guess' && room.players[room.turn] === me) {
+      const pick = Number.isInteger(m.pick) && m.pick >= 0 && m.pick <= me.cards.length ? m.pick : null;
+      const scroll = Math.max(0, Math.min(1, +m.scroll || 0));
+      const msg = JSON.stringify({ peek: { turn: room.turn, pick, scroll } });
+      for (const s of room.screens ?? []) if (s.readyState === 1) s.send(msg);
+      return;
     }
 
     if (m.t === 'place' && room.phase === 'guess' && room.players[room.turn] === me) {

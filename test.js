@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import assert from 'node:assert';
 
 const PORT = 3999;
-const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN: 600 }, stdio: 'ignore' });
+const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN: 600, FIRST: 0 }, stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 500));
 
 function player() { return player2(PORT); }
@@ -63,7 +63,7 @@ try {
   const first = g.players[0].cards[0], y = r.current.year;
   assert.equal(r.result.ok, y <= first.year, 'placement judged by year');
   assert.equal(r.players[0].cards.length, r.result.ok ? 2 : 1);
-  assert.equal(r.players[1].tokens, 2, 'steal costs one token');
+  assert.equal(r.players[1].tokens, r.result.thief ? 3 : 2, 'a missed steal costs one; a landed steal comes back');
   assert.equal(r.result.thief, r.result.ok ? null : 'Ben', 'wrong placement + right steal = stolen');
   assert.equal(r.players[1].cards.length, r.result.ok ? 1 : 2);
   assert.equal(r.result.player, 'Ann', 'summary names whose turn it was');
@@ -100,7 +100,7 @@ try {
   await c.until(m => m.pong);
 
   // game over -> players vote for another round -> host starts it (WIN=1: first resolve ends the game)
-  const srv2 = spawn('node', ['server.js'], { env: { ...process.env, PORT: PORT + 1, WIN: 1, COUNTDOWN: 0 }, stdio: 'ignore' });
+  const srv2 = spawn('node', ['server.js'], { env: { ...process.env, PORT: PORT + 1, WIN: 1, COUNTDOWN: 0, FIRST: 0 }, stdio: 'ignore' });
   await new Promise(r => setTimeout(r, 500));
   const x = player2(PORT + 1), yy = player2(PORT + 1);
   await Promise.all([x.open, yy.open]);
@@ -186,6 +186,20 @@ try {
   assert.equal((await t2.until(m => m.phase === 'guess')).turn, 1, 'next round starts by itself after the summary');
   t1.send({ t: 'leave' });
 
+  // two players can't have the same icon
+  const i1 = player(), i2 = player();
+  await Promise.all([i1.open, i2.open]);
+  i1.send({ t: 'join', name: 'I1', id: 'i1', avatar: 'bowie' });
+  const { code: ic } = await i1.until(m => m.phase === 'lobby');
+  i2.send({ t: 'taken', room: ic });
+  assert.deepEqual((await i2.until(m => m.taken)).taken, ['bowie']);
+  i2.send({ t: 'join', name: 'I2', room: ic, id: 'i2', avatar: 'bowie' });
+  const te = await i2.until(m => m.error);
+  assert.match(te.error, /already has that icon/);
+  i2.send({ t: 'join', name: 'I2', room: ic, id: 'i2', avatar: 'amy' });
+  assert.deepEqual((await i1.until(m => m.players?.length === 2)).players.map(p => p.avatar), ['bowie', 'amy']);
+  i1.send({ t: 'leave' });
+
   // two stealers can't take the same gap: the second would only lose a steal
   const d1 = player(), d2 = player(), d3 = player();
   await Promise.all([d1.open, d2.open, d3.open]);
@@ -206,6 +220,26 @@ try {
   const dr = await d1.until(m => m.phase === 'reveal');
   assert.equal(dr.players[2].tokens, 3, 'the refused steal cost nothing');
   d1.send({ t: 'leave' });
+
+  // TV room: 4 players max, and the TV sees the active phone's pick and scroll live
+  const scr = player();
+  await scr.open;
+  scr.send({ t: 'tv' });
+  const { code: tvc } = await scr.until(m => m.code);
+  const four = [player(), player(), player(), player(), player()];
+  await Promise.all(four.map(f => f.open));
+  for (const [i, f] of four.slice(0, 4).entries()) { f.send({ t: 'join', name: `P${i}`, room: tvc, id: `p${i}` }); await scr.until(m => m.players.length === i + 1); }
+  // icons are unique per room: the form can ask which are gone, and a taken one is refused
+  four[4].send({ t: 'taken', room: tvc });
+  assert.deepEqual((await four[4].until(m => m.taken)).taken, [], 'bare joins have no icon');
+  four[4].send({ t: 'join', name: 'P4', room: tvc, id: 'p4' });
+  assert.match((await four[4].until(m => m.error)).error, /full \(4 players max\)/);
+  four[0].send({ t: 'start' });
+  await scr.until(m => m.phase === 'guess');
+  four[1].send({ t: 'peek', pick: 0, scroll: 0.5 }); // not their turn: not relayed
+  four[0].send({ t: 'peek', pick: 1, scroll: 2 });
+  assert.deepEqual((await scr.until(m => m.peek)).peek, { turn: 0, pick: 1, scroll: 1 }, 'relayed, clamped');
+  scr.send({ t: 'leave' });
 
   const qr = await fetch(`http://localhost:${PORT}/qr?u=${encodeURIComponent('https://x.test/?room=ABCD')}`);
   assert.match(await qr.text(), /^<svg/);
