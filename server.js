@@ -27,6 +27,8 @@ const songKey = s => `${s.artist}|${s.title}`.toLowerCase().replace(/\s*\(.*?\)/
 const union = (...lists) => [...new Map(lists.flat().map(s => [songKey(s), s])).values()];
 POOLS.intl = union(POOLS.intl, POOLS.rock);
 POOLS.mix = union(POOLS.intl, POOLS.he);
+// shown in the corner of the menu and lobby: package version + the commit the image was built from
+const VERSION = `v${JSON.parse(readFileSync(new URL('./package.json', import.meta.url))).version}${process.env.GIT_SHA ? ` · ${process.env.GIT_SHA.slice(0, 7)}` : ''}`;
 const rooms = new Map();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -39,7 +41,7 @@ const server = http.createServer(async (req, res) => {
     return res.end(await QRCode.toString(u, { type: 'svg', margin: 2 }));
   }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(readFileSync(new URL('./index.html', import.meta.url)));
+  res.end(readFileSync(new URL('./index.html', import.meta.url), 'utf8').replace('__VERSION__', VERSION));
 });
 const wss = new WebSocketServer({ server, maxPayload: 4096 }); // game messages are tiny
 

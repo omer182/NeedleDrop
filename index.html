@@ -120,9 +120,6 @@
   .code span { width: 62px; height: 76px; display: grid; place-items: center; font: 800 36px var(--display); border-radius: 16px;
     background: linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,.03)); border: 1px solid var(--line); animation: rise .5s backwards; }
   .code span:nth-child(2) { animation-delay: .07s; } .code span:nth-child(3) { animation-delay: .14s; } .code span:nth-child(4) { animation-delay: .21s; }
-  .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 14px; }
-  .roster div { text-align: center; font-weight: 600; animation: rise .5s cubic-bezier(.3,1.6,.5,1) backwards; }
-  .roster .av { width: 72px; height: 72px; font-size: 26px; margin: 0 auto 6px; --p: 1; }
   @keyframes rise { from { opacity: 0; translate: 0 18px; scale: .8; } }
 
   /* game header + players */
@@ -270,7 +267,7 @@
   .howto li .ic { flex: none; height: 22px; width: 22px; margin-top: 1px; }
   /* TV lobby: the players dance along the bottom, so the right column is rules + a compact 2x2 how to play,
      short enough to stay clear of them (no empty Players list, no second "scan the code" line) */
-  body.tv .lobby-players > .kicker:first-child, body.tv #roster, body.tv #hostWait, body.tv .lobby-players > .reacts { display: none; }
+  body.tv #rosterHead, body.tv #floor, body.tv #hostWait, body.tv .lobby-players > .reacts { display: none; }
   body.tv .lobby-players { display: flex; flex-direction: column; }
   /* a phone in a TV room: the TV shows who's in. The phone shows the code, you dancing, and how to play
      (plus the rules and Start for the host) */
@@ -280,8 +277,7 @@
   .mydance img { height: 150px; aspect-ratio: 32 / 49; image-rendering: pixelated; transform-origin: 50% 100%; animation: var(--dance) var(--speed) steps(2) infinite alternate; }
   .mydance figcaption { font: 800 15px Inter, sans-serif; padding: 4px 14px; border-radius: 99px; background: hsl(var(--h) 70% 42%); color: #fff; box-shadow: 0 6px 18px -6px hsl(var(--h) 90% 55%); }
   .mydance figcaption .ic { display: none; }
-  body.remote #rosterHead, body.remote #roster, body.remote #shareWrap, body.remote #localWarn { display: none !important; }
-  body.remote:not(.host) #rulesHead, body.remote:not(.host) #settings { display: none; }
+  body.remote #rosterHead, body.remote #floor, body.remote #shareWrap, body.remote #localWarn { display: none !important; }
   body.tv .lobby-players > .howto { order: -1; margin: 0 0 6px; } /* how to play first, rules below */
   body.tv .lobby-players > .kicker { margin-top: 14px; } body.tv .howto .kicker { margin-top: 0; }
   body.tv .settings { gap: 6px; } body.tv .settings div { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
@@ -303,6 +299,8 @@
   .reacts button { width: 50px; height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--glass); cursor: pointer; display: grid; place-items: center; transition: scale .1s; }
   .reacts button .ic { height: 24px; }
   /* phones: mute just this phone (two players side by side don't need the song twice). Computers have the volume slider */
+  .icb { display: inline-grid; place-items: center; padding: 0; width: 42px; min-height: 30px; } .icb .ic { height: 15px; } .icb:hover { color: var(--accent); }
+  .icb[data-leave]:hover { color: var(--bad); }
   .mute { display: inline-grid; place-items: center; padding: 0 10px; cursor: pointer; }
   .mute .ic { height: 16px; }
   @media (max-width: 420px) { #game .top .rw { display: none; } #game .top > div { gap: 6px !important; } .mute { padding: 0 8px; } } /* narrow phones: room code alone, so the bar fits */
@@ -329,12 +327,21 @@
   .dancers figcaption { display: flex; align-items: center; gap: .6vh; font: 800 2.4vh Inter, sans-serif; padding: .4vh 1.4vh; border-radius: 99px; white-space: nowrap;
     background: hsl(var(--h) 70% 42%); color: #fff; box-shadow: 0 .6vh 2vh -.6vh hsl(var(--h) 90% 55%); }
   .dancers figcaption .ic { height: 2.2vh; display: none; } .dancers figure:first-child figcaption .ic { display: inline; }
-  @keyframes hop { to { translate: 0 -3vh; } }
+  @keyframes hop { to { translate: 0 var(--hop, -3vh); } }
   @keyframes sway { from { rotate: -10deg; } to { rotate: 10deg; } }
   @keyframes slide { from { translate: -2vw 0; } to { translate: 2vw 0; } }
   /* flip snaps between facing left and right: a smooth or stepped flip passes through scale 0, where the dancer vanishes */
   @keyframes flip { 0% { scale: 1 1; animation-timing-function: step-end; } 50% { scale: -1 1; animation-timing-function: step-end; } 100% { scale: 1 1; } }
   @keyframes squash { from { scale: 1.12 .88; } to { scale: .94 1.08; } }
+  .ver { position: fixed; left: 10px; bottom: calc(6px + env(safe-area-inset-bottom)); font: 600 10px var(--display); letter-spacing: .06em; color: var(--dim); opacity: .55; pointer-events: none; z-index: 1; }
+  body:has(#game:not(.hidden)) .ver, body:has(#startBtn:not(.hidden)) .ver { display: none; } /* the game and the Start bar own the bottom edge */
+  /* the regular lobby: the same dance floor, in the page under how to play */
+  .dancers.floor { position: relative; height: auto; min-height: 118px; gap: clamp(18px, 4vw, 56px); padding: 0 0 16px; margin: 0 -16px; pointer-events: auto; background: linear-gradient(transparent, rgba(124,92,255,.16)); border-radius: 0 0 18px 18px; }
+  dialog.rules { width: min(92vw, 400px); padding: 22px 16px 16px; }
+  dialog.rules .settings > div:first-child { flex-wrap: wrap; } dialog.rules .seg { width: 100%; } dialog.rules .seg button { flex: 1; height: 34px; padding: 0 4px; }
+  .dancers.floor::before { height: 14px; background-size: 200% 100%; }
+  .dancers.floor img { height: 84px; --hop: -8px; } .dancers.floor figure { gap: 6px; }
+  .dancers.floor figcaption { font-size: 12.5px; padding: 3px 10px; gap: 4px; box-shadow: 0 4px 12px -4px hsl(var(--h) 90% 55%); } .dancers.floor figcaption .ic { height: 13px; }
   body.tv main:has(#lobby:not(.hidden)) { padding-bottom: calc(26vh / var(--z, 1)); } /* main is zoomed: keep the dancers' space at 26vh on screen */
 
   /* TV mode */
@@ -362,8 +369,6 @@
   body.tv #lobby:not(.hidden) { display: grid; grid-template-columns: 1fr 1.3fr; grid-template-rows: auto 1fr; column-gap: 60px; }
   body.tv #lobby > .top { grid-column: 1 / -1; }
   body.tv .qr img { width: 300px; }
-  body.tv .roster { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); font-size: 18px; }
-  body.tv .roster .fig { width: 96px; height: 144px; }
   body.tv #game:not(.hidden) { display: grid; grid-template-columns: 420px 1fr; grid-template-rows: auto 1fr; column-gap: 48px; }
   body.tv #game > .top, body.tv #game > .players { grid-column: 1 / -1; }
   body.tv .stage { --d: 300px; }
@@ -512,8 +517,6 @@
     body:not(.tv) .avatars button { border-radius: 10px; padding: 3px 2px 1px; border-width: 1.5px; }
     body:not(.tv) #form { justify-content: flex-start; }
     body:not(.tv) .code span { width: 54px; height: 62px; font-size: 30px; border-radius: 14px; }
-    body:not(.tv) .roster { grid-template-columns: repeat(4, 1fr); gap: 6px; font-size: 13px; }
-    body:not(.tv) .roster .fig { width: 44px; height: 66px; }
     body:not(.tv) #lobby .kicker { margin: 14px 0 8px; }
     body:not(.tv) .settings { gap: 6px; } body:not(.tv) .settings:not(.ro) div { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
     body:not(.tv) .howto { margin-top: 12px; } body:not(.tv) .howto li { padding: 7px 12px; font-size: 12.5px; line-height: 1.35; }
@@ -561,8 +564,6 @@
     body:not(.tv) #lobby > .top { grid-column: 1 / -1; }
     body:not(.tv) .lobby-join { padding-top: 6vh; }
     body:not(.tv) .code span { width: 84px; height: 100px; font-size: 48px; }
-    body:not(.tv) .roster { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); font-size: 17px; }
-    body:not(.tv) .roster .fig { width: 80px; height: 120px; }
     body:not(.tv) #summary { zoom: 1.25; }
     body:not(.tv) #toast { zoom: 1.25; }
   }
@@ -595,7 +596,7 @@
   </section>
 
   <section id="lobby" class="hidden">
-    <div class="top"><div class="logo">Needle<b>Drop</b></div><button class="leave" data-leave>Leave</button></div>
+    <div class="top"><div class="logo">Needle<b>Drop</b></div><div style="display:flex;gap:8px"><button class="leave icb hidden" id="rulesBtn" aria-label="Settings" title="Settings"></button><button class="leave icb" data-leave aria-label="Leave" title="Leave"></button></div></div>
     <div class="lobby-join">
       <p class="kicker" style="text-align:center">Room code</p>
       <div class="code" id="roomCode"></div>
@@ -605,19 +606,17 @@
       <div class="mydance" id="myDance"></div>
     </div>
     <div class="lobby-players">
-      <p class="kicker" id="rosterHead">Players</p>
-      <div class="roster" id="roster"></div>
-      <p class="kicker" id="rulesHead">Rules</p>
-      <div id="settings"></div>
       <p class="note hidden" id="lobbyMsg"></p>
-      <p class="wait hidden" id="hostWait"></p>
       <div class="howto" id="howto"></div>
+      <p class="kicker" id="rosterHead">Players</p>
+      <div class="dancers floor" id="floor"></div>
+      <p class="wait hidden" id="hostWait"></p>
       <div class="reacts"></div>
     </div>
   </section>
 
   <section id="game" class="hidden">
-    <div class="top"><div class="logo">Needle<b>Drop</b></div><div style="display:flex;gap:8px"><button class="leave mute" id="muteBtn" aria-label="Mute this phone"></button><div class="room" id="roomTag"></div><button class="leave" data-leave>Leave</button></div></div>
+    <div class="top"><div class="logo">Needle<b>Drop</b></div><div style="display:flex;gap:8px"><button class="leave mute" id="muteBtn" aria-label="Mute this phone"></button><div class="room" id="roomTag"></div><button class="leave icb" data-leave aria-label="Leave" title="Leave"></button></div></div>
 
     <div class="stage">
     <p class="tv-note" id="tvNote">Listen to the TV</p>
@@ -664,6 +663,7 @@
 <div id="toast" popover="manual"></div>
 <div id="count" popover="manual"></div>
 <div id="summary" popover="manual"></div>
+<div class="ver">__VERSION__</div>
 <div class="conn hidden" id="conn">Reconnecting…</div>
 <div class="conn hidden" id="tvSound">Tap anywhere to turn on the sound</div>
 <div id="fx" popover="manual"></div>
@@ -874,6 +874,8 @@
     tv: ['..c.....c..', '...c...c...', '....c.c....', 'ccccccccccc', 'cvwvvvvvvvc', 'cwvvvvvvvvc', 'cvvvvvvvvvc', 'cvvvvvvvvbc', 'ccccccccccc', '..c.....c..'],
     speaker: ['...c....', '..cc..c.', 'cccc...c', 'cccc.c.c', 'cccc...c', '..cc..c.', '...c....'],
     mute: ['...c....', '..cc....', 'cccc.c.c', 'cccc..c.', 'cccc.c.c', '..cc....', '...c....'],
+    gear: ['....ccc....', '.cc.ccc.cc.', '.ccccccccc.', '..ccccccc..', 'cccc...cccc', 'cccc...cccc', 'cccc...cccc', '..ccccccc..', '.ccccccccc.', '.cc.ccc.cc.', '....ccc....'],
+    exit: ['....cccccc', '..c.c....c', '.cc.c....c', 'cccccc.c.c', '.cc.c....c', '..c.c....c', '....cccccc'], // arrow out of a door
     note: ['..cccccc', '..cccccc', '..c....c', '..c....c', '..c....c', 'ccc..ccc', 'ccc..ccc'],
     // reactions
     fire: ['....r....', '...rr....', '...rrr.r.', '..rrorrr.', '.rrooorrr', '.rroyoorr', 'rrooyyoor', 'rroyyyyor', '.rooyyoor', '..rrrrrr.'],
@@ -1221,10 +1223,12 @@
     $('hostWait').textContent = !host ? 'Scan the code with your phone to join' : `Waiting for ${host} to start the game…`;
     if (phase === 'lobby') {
       if ($('roomCode').textContent !== code) $('roomCode').innerHTML = [...code].map(c => `<span>${c}</span>`).join(''); // don't replay the intro
-      $('settings').innerHTML = settingsHtml(isHost);
       $('howto').innerHTML = howtoHtml();
-      $('howto').classList.toggle('hidden', isHost);
-      showDancers(tvMode);
+      $('rulesBtn').classList.toggle('hidden', !isHost);
+      if ($('modal').open && $('modal').classList.contains('rules')) isHost ? openRules() : $('modal').close(); // live values while it's open
+      // the players who joined dance on the floor: the TV's along the bottom, the regular lobby's under how to play
+      dance($('dancers'), tvMode ? players : []);
+      if (!tvMode && !state.tv) dance($('floor'), players);
       $('rosterHead').textContent = `Players · ${players.length}/4`;
       document.body.classList.toggle('host', isHost);
       const meP = players[you];
@@ -1232,8 +1236,6 @@
         $('myDance').innerHTML = dancer(meP.avatar, meP.name);
         $('myDance').dataset.k = `${meP.name}:${meP.avatar}`;
       }
-      const rosterHtml = players.map((p, i) => `<div><img class="fig" style="animation-delay:${-i * .4}s" src="${sprite(p.avatar)}" alt="">${i === 0 ? icon('crown') + ' ' : ''}${esc(p.name)}</div>`).join('');
-      if ($('roster').dataset.html !== rosterHtml) $('roster').innerHTML = $('roster').dataset.html = rosterHtml; // don't replay the pop-in on every update
       prev = { phase, turn };
       return;
     }
@@ -1261,7 +1263,7 @@
     $('npArtist').textContent = revealed ? current.artist : '';
     if (!revealed) { countRun++; $('year').textContent = '????'; }
     $('status').innerHTML = statusText();
-    showDancers(false);
+    dance($('dancers'), []);
 
     // main timeline: the active player's
     const c = active.cards;
@@ -1387,25 +1389,23 @@
   // TV lobby dance floor
   const DANCES = ['hop', 'sway', 'slide', 'flip', 'squash'];
   const dancer = (id, name) => `<figure data-k="${esc(name ?? '')}:${id}" style="--h:${name ? hue(name) : 0}"><img src="${sprite(id)}" alt="" style="--dance:${DANCES[Math.random() * DANCES.length | 0]};--speed:${(.38 + Math.random() * .3).toFixed(2)}s;animation-delay:-${Math.random().toFixed(2)}s">${name ? `<figcaption>${icon('crown')}${esc(name)}</figcaption>` : ''}</figure>`;
-  function showDancers(on) {
-    const d = $('dancers'), ps = on ? state.players : [];
-    if (on && ps.length) { // the players who joined dance, each with their name; the host wears the crown
-      const keys = ps.map(p => `${esc(p.name)}:${p.avatar}`);
-      if (d.dataset.keys !== keys.join('|')) { // someone joined or left: keep everyone else mid-move
-        const old = new Map([...d.querySelectorAll('figure')].map(f => [f.dataset.k, f]));
-        const tmp = document.createElement('div');
-        d.replaceChildren(...ps.map((p, i) => old.get(keys[i]) ?? (tmp.innerHTML = dancer(p.avatar, p.name), tmp.firstChild)));
-        d.dataset.keys = keys.join('|');
-      }
-    } else if (on && (d.classList.contains('hidden') || d.dataset.keys)) { // nobody yet: a small crew of 3-4 random musicians
-      d.innerHTML = FIG_IDS.toSorted(() => Math.random() - .5).slice(0, 3 + (Math.random() * 2 | 0)).map(id => dancer(id)).join('');
-      d.dataset.keys = '';
+  // the players who joined dance, each with their name; the host wears the crown. Nobody on the floor until someone joins
+  function dance(d, ps) {
+    const keys = ps.map(p => `${esc(p.name)}:${p.avatar}`);
+    if (d.dataset.keys !== keys.join('|')) { // someone joined or left: keep everyone else mid-move
+      const old = new Map([...d.querySelectorAll('figure')].map(f => [f.dataset.k, f]));
+      const tmp = document.createElement('div');
+      d.replaceChildren(...ps.map((p, i) => old.get(keys[i]) ?? (tmp.innerHTML = dancer(p.avatar, p.name), tmp.firstChild)));
+      d.dataset.keys = keys.join('|');
     }
-    d.classList.toggle('hidden', !on);
+    d.classList.toggle('hidden', !ps.length);
   }
+  // host only: the rules live in a Settings pop-up
+  const openRules = () => modal({ kind: 'rules', title: 'Settings', text: 'Everyone sees the changes right away', html: settingsHtml(true), buttons: [['Done', '']] });
+  $('rulesBtn').onclick = openRules;
   setInterval(() => { // same crew, new moves: every few seconds one of them switches dance
-    const imgs = $('dancers').querySelectorAll('img');
-    if ($('dancers').classList.contains('hidden') || !imgs.length) return;
+    const imgs = document.querySelectorAll('.dancers:not(.hidden) img');
+    if (!imgs.length) return;
     imgs[Math.random() * imgs.length | 0].style.setProperty('--dance', DANCES[Math.random() * DANCES.length | 0]);
   }, 2500);
 
@@ -1579,6 +1579,7 @@
   $('tvIc').innerHTML = icon('tv');
   $('tvGo').innerHTML = icon('arrowR');
   $('backBtn').innerHTML = icon('arrowL') + 'Back';
+  $('rulesBtn').innerHTML = icon('gear'); document.querySelectorAll('[data-leave]').forEach(b => (b.innerHTML = icon('exit')));
   for (const el of document.querySelectorAll('[data-ic-mid]')) el.innerHTML = el.textContent.split('|').join(` ${icon(el.dataset.icMid)} `);
   let mode; // 'host' | 'join'
   // styled confirm/alert. buttons: [label, className, onClick]
@@ -1628,7 +1629,7 @@
     stopScratch();
     $('toast').hidePopover?.();
     $('summary').hidePopover?.();
-    showDancers(false);
+    dance($('dancers'), []);
     for (const s of ['join', 'lobby', 'game']) $(s).classList.toggle('hidden', s !== 'join');
     document.querySelectorAll('.actions .btn').forEach(b => b.classList.add('hidden'));
     placeActions();

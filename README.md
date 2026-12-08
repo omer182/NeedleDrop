@@ -58,15 +58,17 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 - **Phones as controllers:** host a room, share the link, and play together with live updates.
 - **TV mode:** open the game on a TV or laptop and it becomes the stage. It shows a QR code to join, plays the music and shows everyone's timelines.
 - **Stealing:** when it's someone else's turn, bet a steal on a different spot. If they're wrong and you're right, the card is yours and you get the steal back; a missed steal is gone. Three right in a row on your own turns earns an extra steal.
-- **Pick the music:** the host picks the song list in the lobby: Mix (everything), Global, Israeli or Rock.
+- **Pick the music:** the host picks the song list from the lobby's Settings (gear) button: Mix (everything), Global, Israeli or Rock.
 - **Turn summary:** after every drop, a card shows the song and year and who won it: nailed it, missed, or stolen (and whose steals missed), with the standings underneath. Whoever overtakes someone slides up past them.
-- **TV mirrors the active phone:** while a player picks a spot, the TV shows the same gap and scrolls their timeline along with their phone. In the TV lobby, everyone who joins dances along the bottom with their name.
+- **TV mirrors the active phone:** while a player picks a spot, the TV shows the same gap and scrolls their timeline along with their phone.
+- **A dance floor in the lobby:** everyone who joins dances with their name under the how-to-play (on the TV, along the bottom). Phones that joined a TV room show just their own dancer.
 - **Fair draws:** you're never dealt a song from a year that's already on your timeline, so a drop is never a tie.
-- **Rules you can tweak:** the host sets the cards needed to win, the steals per player, the time to place and the steal timer.
+- **Rules you can tweak:** behind the gear button, the host sets the song list, the cards needed to win, the steals per player, the time to place and the steal timer.
 - **Smooth song changes and a volume slider:** the old song fades out before the next one starts; on a computer there's a volume slider under the record.
 - **Cast from your phone:** host on your phone, AirPlay-mirror it to the TV and turn the phone sideways: it switches to the wide two-column layout, and you keep playing from it.
 - **Mute one phone:** sitting next to each other? Tap the speaker button at the top of the game to silence just your phone; it's remembered on that phone.
 - **Turntable with scratching:** tap the record to play or pause, and drag it to scratch like a DJ, forwards or backwards.
+- **Version in the corner:** the menu and lobby show the version and build commit at the bottom left.
 - **Pixel-art musician avatars**, live reactions that fly across every screen, a whose-turn popup and a winner celebration with a vote for another round.
 - **Fits the screen:** on a phone the record, your timeline and everyone else's fit on one screen; on a desktop browser it spreads out into two big columns.
 - **Reconnects by itself:** a heartbeat keeps sockets alive, and a phone that sleeps or switches Wi-Fi rejoins its seat as soon as it wakes. If the player whose turn it is stays offline for a minute, their turn is skipped.
@@ -91,7 +93,7 @@ The server also prints its LAN address (e.g. `http://192.168.1.20:3000`) for pho
 
 1. **Host**: open the site and tap **Host a game**. For TV mode, open it on the TV/laptop and pick **TV mode**; it shows the room code and a QR code.
 2. **Join**: everyone scans the QR, opens the invite link (`/?room=CODE`), or types the 4-letter code. Pick a name and an avatar.
-3. **Rules** (host, in the lobby, 2 to 4 players): songs (Mix, Global, Israeli or Rock), cards to win (3 to 20, default 10), steals per player (0 to 10, default 3; 0 turns stealing off), the time to place (10 to 60 seconds, default 30, the length of the song preview) and the steal timer (5 to 60 seconds, default 15).
+3. **Rules** (host, from the gear button in the lobby, 2 to 4 players): songs (Mix, Global, Israeli or Rock), cards to win (3 to 20, default 10), steals per player (0 to 10, default 3; 0 turns stealing off), the time to place (10 to 60 seconds, default 30, the length of the song preview) and the steal timer (5 to 60 seconds, default 15).
 4. **Start**: a 3, 2, 1 countdown plays on every screen, and everyone gets one card with its year showing, to anchor their timeline.
 5. **Each turn** (a random player goes first): a song plays on every phone (in TV mode, on the TV). On iPhones the first tap anywhere turns the sound on. The active player drops it into their timeline, before, between or after the years they already have. A spot they picked but didn't lock in is locked in for them when time runs out; with no spot picked the turn is a miss.
 6. **Steal window**: everyone else can bet a steal on a different spot (one stealer per spot), or pass to save it and speed the round up. The first stealer with the right spot takes the card and keeps the steal. Three right in a row on your own turns earns another steal.
@@ -165,9 +167,9 @@ Rooms live in memory, so restarting the server ends any games in progress. Rooms
 
 ## Songs
 
-Two lists, picked in the lobby (**Mix** deals from both):
+Three lists, picked in the lobby (**Mix** deals from all of them):
 
-- [`songs.json`](songs.json): 620 international hits, the ones people still play most: the 100 most-played songs of each decade from the 1970s on, and the 20 most-played of the 1950s and 60s. "Most-played" means the track's popularity rank on Deezer, among each year's Billboard Year-End Hot 100 top 40 plus a hand-picked set of classics. Each one is `["Artist", "Title", Year, iTunesTrackId]`, pinned to the original track; the classics have no track id and are found by searching for the artist and title. The year is the original release, also for songs that charted years later.
+- [`songs.json`](songs.json): 575 international hits, the ones people still play most: the 100 most-played songs of each decade from the 1970s on and the 20 most-played of the 1950s and 60s, minus the ones play-testers didn't recognize (mostly 70s). "Most-played" means the track's popularity rank on Deezer, among each year's Billboard Year-End Hot 100 top 40 plus a hand-picked set of classics. Each one is `["Artist", "Title", Year, iTunesTrackId]`, pinned to the original track; the classics have no track id and are found by searching for the artist and title. The year is the original release, also for songs that charted years later.
 - [`songs-rock.json`](songs-rock.json): 100 rock hits, 5 each from 20 bands (blink-182, Linkin Park, Metallica, Nirvana, Red Hot Chili Peppers, Foo Fighters and more): each band's most-played songs on Deezer, from different years where possible, as `["Artist", "Title", Year, iTunesTrackId]`. They're also part of Global and Mix; a song in both lists is dealt once.
 - [`songs-he.json`](songs-he.json): 100 famous Israeli songs (many from the annual Hebrew hit parade), each one `["אמן", "שם השיר", Year, iTunesTrackId]` (plus `"US"` when the track is only in the US store). The Israeli store returns artist names in English and often ranks a later compilation first, so each song is pinned to the original recording's track id and fetched with the iTunes Lookup API.
 
