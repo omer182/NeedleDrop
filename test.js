@@ -63,6 +63,7 @@ try {
   const first = g.players[0].cards[0], y = r.current.year;
   assert.equal(r.result.ok, y <= first.year, 'placement judged by year');
   assert.equal(r.players[0].cards.length, r.result.ok ? 2 : 1);
+  assert.equal(r.players[0].score, r.result.ok ? 1 : 0, "the starting card is not a point");
   assert.equal(r.players[1].tokens, r.result.thief ? 3 : 2, 'a missed steal costs one; a landed steal comes back');
   assert.equal(r.result.thief, r.result.ok ? null : 'Ben', 'wrong placement + right steal = stolen');
   assert.equal(r.players[1].cards.length, r.result.ok ? 1 : 2);

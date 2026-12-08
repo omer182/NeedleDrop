@@ -1004,7 +1004,7 @@
       return 'data:image/svg+xml,' + encodeURIComponent(svg);
     })();
   }
-  const avatar = (p, win) => `<span class="av" style="--h:${hue(p.name)};--p:${p.cards.length / win}"><img src="${sprite(p.avatar, 'head')}" alt=""></span>`;
+  const avatar = (p, win) => `<span class="av" style="--h:${hue(p.name)};--p:${p.score / win}"><img src="${sprite(p.avatar, 'head')}" alt=""></span>`;
   const art = s => s.art ? `background-image:url('${esc(s.art)}')` : '';
   let roomParam = new URLSearchParams(location.search).get('room')?.toUpperCase();
   const session = () => JSON.parse(localStorage.session ?? 'null');
@@ -1338,7 +1338,7 @@
   addEventListener('pageshow', wake);
   addEventListener('online', () => ws.readyState !== 1 && reconnect());
 
-  const winners = () => { const best = Math.max(...state.players.map(p => p.cards.length)); return state.players.filter(p => p.cards.length === best); };
+  const winners = () => { const best = Math.max(...state.players.map(p => p.score)); return state.players.filter(p => p.score === best); };
 
   function statusText() {
     const { phase, players, turn, you, result } = state, me = players[you] ?? WATCHER, mine = turn === you;
@@ -1480,7 +1480,7 @@
       <div class="who">${avatar(p, win)}<span>${i === you ? 'You' : esc(p.name)}</span></div>
       <div class="strip">${i === turn && phase !== 'over' && !showThief ? `<span class="placing">${mine ? 'Your turn' : 'Their turn'} · timeline above</span>`
         : p.cards.map(s => `<div class="chip ${revealed && isCur(s) ? (p.name === result?.thief ? 'new stolen' : 'new') : ''}"><i style="${art(s)}"></i><b>${s.year}</b></div>`).join('')}</div>
-      <div class="score"><b>${p.cards.length}<small>/${win}</small></b><span title="Steals left">${icon('mask')} ${p.tokens}</span></div></div>`).join('');
+      <div class="score"><b>${p.score}<small>/${win}</small></b><span title="Steals left">${icon('mask')} ${p.tokens}</span></div></div>`).join('');
 
     $('lockBtn').classList.toggle('hidden', !((placing || canSteal) && pick !== null));
     if (pick !== null) $('lockBtn').innerHTML = placing ? `Lock in · ${range(pick)}` : `Steal · ${range(pick)} · 1 ${icon('mask')}`;
@@ -1502,7 +1502,7 @@
       autoLocked = false;
       if (phase === 'loading' && state.startLeft > 0) countdown(state.startLeft);
       else if (phase !== 'loading') stopCountdown();
-      if (phase === 'guess') standBefore = Object.fromEntries(players.map(p => [p.name, p.cards.length]));
+      if (phase === 'guess') standBefore = Object.fromEntries(players.map(p => [p.name, p.score]));
       if (phase === 'guess' && mine) navigator.vibrate?.(120);
       if (canSteal) navigator.vibrate?.([60, 50, 60]); // your chance to steal: buzz
       if (phase === 'steal') $('toast').hidePopover?.(); // they locked in: clear the whose-turn pop-up so the timeline and Steal / Pass show
@@ -1537,7 +1537,7 @@
       <li>${icon('note')}<span><b>A song plays</b> for everyone. Guess what year it's from.</span></li>
       <li>${icon('vinyl')}<span><b>On your turn</b>, drop it into your timeline, before, between or after your years. ${place}s to decide.</span></li>
       ${tokens ? `<li>${icon('mask')}<span><b>Think they're wrong?</b> Steal another gap within ${steal}s. Right gap, and the card is yours and you keep the steal. Miss, and it's gone. ${tokens} steal${tokens > 1 ? 's' : ''} each, plus one more for every 3 right in a row.</span></li>` : ''}
-      <li>${icon('trophy')}<span><b>First to ${win} cards</b> wins.</span></li></ol>`;
+      <li>${icon('trophy')}<span><b>First to win ${win} cards</b> wins. Your starting card doesn't count.</span></li></ol>`;
   };
   const settingsHtml = edit => `<div class="settings ${edit ? '' : 'ro'}"><div><span>Songs</span>${edit
       ? `<span class="seg">${MUSIC.map(([k, l]) => `<button data-music="${k}" class="${state.settings.music === k ? 'on' : ''}">${l}</button>`).join('')}</span>`
@@ -1702,7 +1702,7 @@
     const who = n => (me && n === me.name ? 'You' : esc(n));
     const face = n => { const p = players.find(p => p.name === n); return p ? `<img src="${sprite(p.avatar, 'head')}" alt="">` : ''; };
     const pl = r.player ?? players[state.turn]?.name ?? '';
-    const cards = n => players.find(p => p.name === n)?.cards.length ?? 0;
+    const cards = n => players.find(p => p.name === n)?.score ?? 0;
     let cls, head, sub;
     const streak = players.find(p => p.name === pl)?.streak ?? 0, steals = state.settings.tokens > 0;
     let extra = '';
@@ -1744,7 +1744,7 @@
   // counts up and anyone who overtook slides above the players they passed
   let standT;
   const ranked = count => state.players.toSorted((a, b) => count(b) - count(a) || state.players.indexOf(a) - state.players.indexOf(b));
-  const before = p => standBefore?.[p.name] ?? p.cards.length;
+  const before = p => standBefore?.[p.name] ?? p.score;
   function standings() {
     const { players, you, win } = state;
     return ranked(before).map(p => `<li data-n="${esc(p.name)}" style="--h:${hue(p.name)}"><img src="${sprite(p.avatar, 'head')}" alt="">
@@ -1756,12 +1756,12 @@
     const items = new Map([...ol.children].map(li => [li.dataset.n, li]));
     const first = new Map([...items].map(([n, li]) => [n, li.getBoundingClientRect().top]));
     const oldRank = [...items.keys()];
-    const now = ranked(p => p.cards.length);
+    const now = ranked(p => p.score);
     now.forEach((p, i) => {
       const li = items.get(esc(p.name));
       if (!li) return;
       ol.append(li);
-      if (p.cards.length > before(p)) { li.classList.add('gain'); li.querySelector('.ct b').textContent = p.cards.length; }
+      if (p.score > before(p)) { li.classList.add('gain'); li.querySelector('.ct b').textContent = p.score; }
       if (i < oldRank.indexOf(esc(p.name))) li.classList.add('up');
     });
     for (const [n, li] of items) {
@@ -1775,9 +1775,9 @@
   function winScreen(first) {
     const { players, you } = state, champs = winners(), isHost = you === 0, me = players[you] ?? WATCHER;
     const ready = players.filter(p => p.ready || p === players[0]).length;
-    const ranked = players.toSorted((a, b) => b.cards.length - a.cards.length);
+    const ranked = players.toSorted((a, b) => b.score - a.score);
     const html = `${icon('trophy', 'trophy l')}${icon('trophy', 'trophy r')}<ol class="standings">${ranked.map(p => `<li>${avatar(p, state.win)}
-      <span>${esc(p.name)}${p === me ? ' (you)' : ''}</span>${p.ready || p === players[0] ? `<small class="ok">${icon('check')} in</small>` : ''}<small>${p.cards.length} card${p.cards.length === 1 ? "" : "s"}</small></li>`).join('')}</ol>
+      <span>${esc(p.name)}${p === me ? ' (you)' : ''}</span>${p.ready || p === players[0] ? `<small class="ok">${icon('check')} in</small>` : ''}<small>${p.score} point${p.score === 1 ? "" : "s"}</small></li>`).join('')}</ol>
 `;
     const leave = () => { send({ t: 'leave' }); goMenu(); };
     modal({

@@ -6,7 +6,7 @@ import QRCode from 'qrcode';
 
 // game rules: defaults, and the range the host may set them to in the lobby
 const RULES = {
-  win: { def: +process.env.WIN || 10, min: 3, max: 20 }, // cards on your timeline to win (tests use WIN=1)
+  win: { def: +process.env.WIN || 10, min: 3, max: 20 }, // cards won to win; the starting card doesn't count (tests use WIN=1)
   tokens: { def: 3, min: 0, max: 10 }, // steals per player per game; 0 = no stealing
   steal: { def: 15, min: 5, max: 60 }, // seconds the others get to steal after a placement
   place: { def: 30, min: 10, max: 60 }, // seconds the active player gets to lock in a spot (30 = one song preview)
@@ -110,7 +110,7 @@ function newRoom() {
 function broadcast(room) {
   const { code, phase, turn, current, result, guess } = room;
   const players = room.players.map(p => ({
-    name: p.name, avatar: p.avatar, cards: p.cards, tokens: p.tokens, streak: p.streak ?? 0, online: p.ws.readyState === 1, acted: !!room.acted?.has(p), ready: !!room.votes?.has(p),
+    name: p.name, avatar: p.avatar, cards: p.cards, score: score(p), tokens: p.tokens, streak: p.streak ?? 0, online: p.ws.readyState === 1, acted: !!room.acted?.has(p), ready: !!room.votes?.has(p),
   }));
   const hidden = phase === 'guess' || phase === 'steal'; // hide the answer until resolved
   const cur = current && (hidden ? { preview: current.preview } : current);
@@ -137,6 +137,8 @@ function closeRoom(r, closed) {
 }
 
 const online = p => p.ws.readyState === 1;
+// points = cards won; the dealt starting card doesn't count
+const score = p => Math.max(0, p.cards.length - (p.base ?? 0));
 // icons already in a room: each player's icon is theirs alone
 const takenIcons = (r, except) => r.players.filter(q => q !== except).map(q => q.avatar).filter(Boolean);
 // everyone who could still steal has stolen or passed
@@ -148,7 +150,7 @@ function resolve(room) {
   const active = room.players[room.turn], song = room.current, y = song.year;
   // match point: the guesser or a stealer is one card from winning. Every screen holds the answer for a drumroll first
   // (win or not, so the pause itself gives nothing away)
-  const onMatch = [...new Set([room.guess != null && active, ...room.steals.map(s => s.player)])].filter(p => p && p.cards.length === room.settings.win - 1);
+  const onMatch = [...new Set([room.guess != null && active, ...room.steals.map(s => s.player)])].filter(p => p && score(p) === room.settings.win - 1);
   room.suspenseEnds = onMatch.length ? Date.now() + SUSPENSE : 0;
   room.matchPoint = onMatch.map(p => p.name);
   const fits = (cards, i) => (i === 0 || cards[i - 1].year <= y) && (i === cards.length || y <= cards[i].year);
@@ -168,7 +170,7 @@ function resolve(room) {
   const bonus = ok && active.streak >= STREAK && room.settings.tokens > 0;
   if (bonus) { active.tokens++; active.streak = 0; }
   room.result = { ok, index: room.guess, thief: thief?.name ?? null, player: active.name, stealers, timeout: room.guess == null, bonus };
-  const won = room.players.some(p => p.cards.length >= room.settings.win);
+  const won = room.players.some(p => score(p) >= room.settings.win);
   // a winning card skips the round summary: right after the drumroll, the winner screen (the song keeps playing)
   room.phase = won ? 'over' : 'reveal';
   if (!won) {
@@ -240,12 +242,13 @@ async function startGame(room) {
   // turn above: a random player goes first, so joining first is no head start (tests pin it with FIRST)
   room.startEnds = Date.now() + COUNTDOWN; // everyone sees the same 3-2-1 while the cards are dealt
   room.deck = shuffle([...POOLS[room.settings.music]]);
-  for (const p of room.players) { p.cards = []; p.tokens = room.settings.tokens; p.streak = 0; }
+  for (const p of room.players) { p.cards = []; p.base = 0; p.tokens = room.settings.tokens; p.streak = 0; }
   broadcast(room);
   for (const p of [...room.players]) {
     const s = await draw(room);
     if (room.run !== run) return;
     p.cards = s ? [s] : [];
+    p.base = p.cards.length; // the starting card anchors the timeline but isn't a point
   }
   if (room.phase === 'loading') nextSong(room);
 }
