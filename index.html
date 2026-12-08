@@ -1287,7 +1287,7 @@
       // match point: hold the answer back until the drumroll ends (later updates replace the held one)
       if (m.suspenseLeft > 0 && (m.phase === 'reveal' || m.phase === 'over') && state) {
         held = m;
-        if (!suspenseT) { drumroll(m); suspenseT = setTimeout(() => { suspenseT = null; const h = held; held = null; $('suspense').hidePopover?.(); applyState(h); }, m.suspenseLeft); }
+        if (!suspenseT) { drumroll(m); suspenseT = setTimeout(() => { suspenseT = null; const h = held; held = null; $('suspense').hidePopover?.(); if (!fading) { fadeMul = 1; applyLevel(); } applyState(h); }, m.suspenseLeft); }
         return;
       }
       if (suspenseT) { clearTimeout(suspenseT); suspenseT = null; held = null; $('suspense').hidePopover?.(); }

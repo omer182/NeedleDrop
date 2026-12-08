@@ -168,18 +168,14 @@ function resolve(room) {
   const bonus = ok && active.streak >= STREAK && room.settings.tokens > 0;
   if (bonus) { active.tokens++; active.streak = 0; }
   room.result = { ok, index: room.guess, thief: thief?.name ?? null, player: active.name, stealers, timeout: room.guess == null, bonus };
-  // everyone sees the round's result first (after the match-point drumroll, if any). Then the next song, or the winner
   const won = room.players.some(p => p.cards.length >= room.settings.win);
-  room.phase = 'reveal';
-  const run = room.run;
-  const hold = REVEAL + (room.suspenseEnds ? SUSPENSE : 0);
-  room.revealEnds = Date.now() + hold;
-  room.timer = setTimeout(() => {
-    if (room.phase !== 'reveal' || room.run !== run) return;
-    if (won) { room.phase = 'over'; room.suspenseEnds = 0; return broadcast(room); }
-    advance(room);
-  }, hold);
+  // a winning card skips the round summary: right after the drumroll, the winner screen (the song keeps playing)
+  room.phase = won ? 'over' : 'reveal';
   if (!won) {
+    const run = room.run;
+    const hold = REVEAL + (room.suspenseEnds ? SUSPENSE : 0);
+    room.revealEnds = Date.now() + hold;
+    room.timer = setTimeout(() => room.phase === 'reveal' && room.run === run && advance(room), hold);
     // look up the next player's song while the summary shows, so it starts the moment the summary ends
     const next = room.players[(room.turn + 1) % room.players.length];
     const pre = room.prefetch = { player: next, song: draw(room, new Set(next.cards.map(c => c.year))) };
