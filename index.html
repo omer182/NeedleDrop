@@ -614,6 +614,25 @@
   dialog.win { width: min(92vw, 380px); background: radial-gradient(circle at 50% 0, #5a3d1a, #2c2545 45%, #14111f); box-shadow: 0 0 0 2px var(--gold), 0 0 80px -10px var(--gold), 0 40px 80px -20px #000; }
   dialog.win .fig { width: 96px; height: 144px; animation: bob .5s ease-in-out infinite alternate; }
   dialog.win h3 { font-size: 28px; background: linear-gradient(90deg, var(--gold), #fff, var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  /* phone/desktop podium: 3rd, then 2nd, then the winner rise up */
+  .mpod { display: flex; align-items: flex-end; justify-content: center; gap: 8px; margin: 4px 0 6px; }
+  .mpod .pc { width: 92px; min-width: 0; display: flex; flex-direction: column; align-items: center; animation: podIn .7s var(--d) cubic-bezier(.3,1.5,.5,1) backwards; }
+  .mpod .pc img { height: 66px; width: auto; image-rendering: pixelated; }
+  .mpod .m1 img { height: 96px; animation: bob .5s ease-in-out infinite alternate; }
+  .mpod b { font: 800 14px var(--display); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  .mpod span { color: var(--dim); font: 700 11px Inter, sans-serif; }
+  .mpod .blk { width: 100%; margin-top: 5px; border-radius: 12px 12px 0 0; display: grid; justify-items: center; padding-top: 6px; font: 800 24px/1 var(--display); color: #fff;
+    background: linear-gradient(hsl(var(--h) 70% 58%), hsl(var(--h) 60% 28%)); transform-origin: bottom; animation: blockUp .7s var(--d) cubic-bezier(.3,1.2,.5,1) backwards; }
+  .mpod .m1 .blk { height: 62px; background: linear-gradient(#ffd166, #d9902f); color: #3a2a00; box-shadow: 0 0 40px -8px rgba(255,209,102,.7); }
+  .mpod .m2 .blk { height: 42px; } .mpod .m3 .blk { height: 26px; font-size: 18px; }
+  dialog:not(.win) #modalTop { display: none; }
+  /* big games: everything a little smaller so 8 players fit a phone */
+  dialog.win.many { padding-top: 18px; } dialog.win.many h3 { margin: 2px 0 2px; font-size: 24px; }
+  dialog.win.many .mpod .pc img { height: 48px; } dialog.win.many .mpod .m1 img { height: 70px; }
+  dialog.win.many .mpod .m1 .blk { height: 50px; } dialog.win.many .mpod .m2 .blk { height: 34px; } dialog.win.many .mpod .m3 .blk { height: 22px; }
+  dialog.win.many .lastsong { margin-top: 8px; padding: 6px 10px 6px 6px; } dialog.win.many .lastsong .art { width: 46px; height: 46px; }
+  dialog.win.many .standings { margin-top: 8px; } dialog.win.many .standings li { padding: 2px 10px; } dialog.win.many .modal-btns { margin-top: 12px; } dialog.win.many .standings .av { width: 30px; height: 30px; }
+  @media (max-height: 700px) { .mpod .pc img { height: 52px; } .mpod .m1 img { height: 74px; } .mpod .m1 .blk { height: 48px; } .mpod .m2 .blk { height: 32px; } .mpod .m3 .blk { height: 20px; } }
   .trophy { position: absolute; top: 18px; height: 34px; } .trophy.l { left: 22px; rotate: -12deg; } .trophy.r { right: 22px; rotate: 12deg; }
   .lastsong { display: flex; align-items: center; gap: 14px; margin: 14px 0 0; padding: 10px 12px 10px 10px; border-radius: 16px; text-align: left;
     background: rgba(255,209,102,.08); box-shadow: inset 0 0 0 1px rgba(255,209,102,.3); animation: summary .5s .3s cubic-bezier(.3,1.6,.5,1) backwards; }
@@ -922,6 +941,7 @@
 
 <dialog id="modal">
   <img class="fig hidden" id="modalFig" alt="">
+  <div id="modalTop"></div>
   <h3 id="modalTitle"></h3>
   <p id="modalText"></p>
   <div id="modalExtra"></div>
@@ -1921,7 +1941,7 @@
       buttons: [['Done', '', () => { rulesOpen = false; if (state?.phase === 'over') { winScreen(false); return false; } }]] });
     if (swap) { swapIn(dlg, h0, rulesMode); $('modalExtra').querySelector('.modepick .on')?.animate([{ scale: .94 }, { scale: 1 }], { duration: 320, easing: 'cubic-bezier(.3,1.6,.5,1)' }); }
   };
-  $('modal').addEventListener('close', () => (rulesOpen = false));
+  $('modal').addEventListener('close', () => { rulesOpen = false; $('modalTop').dataset.k = ''; }); // the next podium animates again
   $('rulesBtn').onclick = openRules;
   setInterval(() => { // same crew, new moves: every few seconds one of them switches dance
     const imgs = document.querySelectorAll('.dancers:not(.hidden) img[data-id], .mydance img[data-id]');
@@ -2071,7 +2091,7 @@
     const order = players.toSorted((a, b) => sc(b) - sc(a) || players.indexOf(a) - players.indexOf(b));
     $('others').innerHTML = order.map(p => {
       const g = result?.guesses?.find(x => x.name === p.name), place = 1 + players.filter(q => sc(q) > sc(p)).length;
-      const txt = phase === 'guess' ? (p.acted ? `${icon('check')} Locked in ${ddTag(p)}` : 'Thinking…')
+      const txt = phase === 'guess' ? (p.acted ? `${icon('check')} Locked in ${ddTag({ dd: p.doubled })}` : 'Thinking…')
         : phase === 'reveal' && g ? (g.year == null ? 'No guess' : `${g.year} · ${g.off === 0 ? 'spot on!' : `${g.off} off`} ${ddTag(g, true)}`) : '';
       const add = phase === 'reveal' && g && !counted ? `<b class="add ${tier(g.pts)}">${sgn(g.pts)}</b>` : '';
       return `<div class="row ${p.online ? '' : 'off'} ${phase === 'guess' && p.acted ? 'done' : ''}" data-n="${esc(p.name)}" style="--h:${hue(p.name)}">
@@ -2353,18 +2373,24 @@
     const last = s ? `<div class="lastsong"><div class="art" style="${art(s)}"><span class="yr">${s.year}</span></div>
       <div><small>${state.mode === 'years' ? 'The last song' : 'The winning card'}</small><b dir="auto">${esc(s.title)}</b><span dir="auto">${esc(s.artist)}</span></div></div>` : '';
     const lastG = name => state.result?.guesses?.find(g => g.name === name);
+    const place = p => 1 + players.filter(q => q.score > p.score).length; // ties share a place
+    const pod = ranked.slice(0, 3), dl = i => [pod.length === 3 ? 1.2 : .6, pod.length === 3 ? .6 : 0, 0][i] + .2; // last podium place first, the winner last
+    const pc = (p, i) => !p ? '' : `<div class="pc m${i + 1}" style="--d:${dl(i)}s;--h:${hue(p.name)}"><img src="${place(p) === 1 ? danceSprite(p.avatar, 'roof') : sprite(p.avatar)}" alt="">
+      <b>${esc(p.name)}</b><span>${p.score} ${state.mode === 'years' ? 'pts' : p.score === 1 ? 'card' : 'cards'}</span><div class="blk">${place(p)}</div></div>`;
+    const top = `<div class="mpod" style="--d:${dl(0) + .3}s">${pc(pod[1], 1)}${pc(pod[0], 0)}${pc(pod[2], 2)}</div>`;
     const html = `${icon('trophy', 'trophy l')}${icon('trophy', 'trophy r')}${last}<ol class="standings">${ranked.map(p => `<li>${avatar(p, state.win)}
       <span>${esc(p.name)}${p === me ? ' (you)' : ''}${lastG(p.name) ? `<em class="lastg">${lastG(p.name).year ?? 'no guess'} · <b class="${tier(lastG(p.name).pts)}">${sgn(lastG(p.name).pts)}</b></em>` : ''}</span>${p.ready || p === players[0] ? `<small class="ok">${icon('check')} in</small>` : ''}<small>${p.score} point${p.score === 1 ? "" : "s"}</small></li>`).join('')}</ol>
 `;
     const leave = () => { send({ t: 'leave' }); goMenu(); };
     modal({
-      kind: 'win', fig: champs[0].avatar, html,
+      kind: players.length > 4 ? 'win many' : 'win', top, html,
       title: champs.length > 1 ? `${champs.map(p => p.name).join(' & ')} win!` : champs[0] === me ? 'You win!' : `${champs[0].name} wins!`,
       text: `${ready} of ${players.length} ready for another round`,
       buttons: tvMode ? [] : isHost
         ? [[state.tv ? 'Leave' : 'Close room', 'ghost', leave], ...(state.tv ? [] : [[icon('gear'), 'ghost icon', () => { openRules(); return false; }]]), ['Start new game', '', () => send({ t: 'start' }) ?? false]]
         : [['Leave', 'ghost', leave], me.ready ? [`Waiting for ${players[0].name}`, 'ghost', () => false] : ['Play again', '', () => send({ t: 'vote' }) ?? false]],
     });
+    if (first) $('modal').scrollTop = 0; // open on the podium, not wherever focus scrolled to
     if (first && champs.includes(me)) { confetti(160); setTimeout(() => confetti(120), 1400); } // confetti on the winner's screen only
   }
 
@@ -2417,8 +2443,9 @@
   for (const el of document.querySelectorAll('[data-ic-mid]')) el.innerHTML = el.textContent.split('|').join(` ${icon(el.dataset.icMid)} `);
   let mode; // 'host' | 'join'
   // styled confirm/alert. buttons: [label, className, onClick]
-  function modal({ title, text, fig, buttons, html = '', kind = '' }) {
+  function modal({ title, text, fig, buttons, html = '', kind = '', top = '' }) {
     $('modal').className = kind;
+    if ($('modalTop').dataset.k !== top) { $('modalTop').innerHTML = top; $('modalTop').dataset.k = top; }
     $('modalTitle').textContent = title;
     $('modalText').textContent = text;
     $('modalExtra').innerHTML = html;
