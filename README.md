@@ -55,6 +55,10 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 
 ## Features
 
+- **Two game modes**, picked by the host in Settings:
+  - **Timeline:** take turns dropping each song into your own timeline, with steals.
+  - **Bullseye:** everyone hears the song and swipes a year ruler at the same time. Spot on is 20 points, then 15, 12, 9, 6 and 3 the further off you are (9+ years off scores nothing). First to 100 wins, about 10 songs. The reveal drops everyone's pin on a ruler, then the real year.
+- **TV podium:** at the end of a game the TV reveals 3rd, then 2nd, then the winner, Kahoot style.
 - **Phones as controllers:** host a room, share the link, and play together with live updates.
 - **TV mode:** open the game on a TV or laptop and it becomes the stage. It shows a QR code to join, plays the music and shows everyone's timelines.
 - **Stealing:** when it's someone else's turn, bet a steal on a different spot. If they're wrong and you're right, the card is yours and you get the steal back; a missed steal is gone. Three right in a row on your own turns earns an extra steal.
@@ -71,7 +75,7 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 - **Version in the corner:** the menu and lobby show the version and build commit at the bottom left.
 - **Pixel-art musician avatars**, live reactions that fly across every screen, a whose-turn popup and a winner celebration with a vote for another round.
 - **Fits the screen:** on a phone the record, your timeline and everyone else's fit on one screen; on a desktop browser it spreads out into two big columns.
-- **Reconnects by itself:** a heartbeat keeps sockets alive, and a phone that sleeps or switches Wi-Fi rejoins its seat as soon as it wakes. If the player whose turn it is stays offline for a minute, their turn is skipped.
+- **Reconnects by itself:** a heartbeat keeps sockets alive, and a phone that sleeps or switches Wi-Fi rejoins its seat as soon as it wakes. A player who stays offline for 20 seconds is removed when the round ends (never mid-turn), and everyone sees a short notice. If the host drops, the next player becomes host.
 
 ## Requirements
 
@@ -159,9 +163,10 @@ Put it behind HTTPS (see [Requirements](#requirements)). Any reverse proxy works
 |---|---|---|
 | `PORT` | `3000` | Port the server listens on |
 | `WIN` | `10` | Default cards needed to win (the host can change it in the lobby) |
+| `TARGET` | `100` | Bullseye: default points needed to win |
 | `COUNTDOWN` | `4000` | Milliseconds of the 3-2-1 countdown before a game's first song |
 | `REVEAL` | `4000` | Milliseconds the turn summary stays up before the next song starts by itself |
-| `SKIP_AFTER` | `60000` | Milliseconds the active player may stay offline before their turn is skipped |
+| `KICK_AFTER` | `20000` | Milliseconds a player may stay offline before they're removed from the room (only while someone else is still connected) |
 
 Rooms live in memory, so restarting the server ends any games in progress. Rooms nobody has been connected to for 30 minutes are cleared.
 

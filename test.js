@@ -124,7 +124,7 @@ try {
   assert.match((await yy.until(m => m.error)).error, /Only the host/);
   x.send({ t: 'settings', tokens: 5, steal: 99, win: 'lots' });
   const set = await yy.until(m => m.settings?.tokens === 5);
-  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60, place: 30, music: 'mix' }, 'clamped, junk ignored');
+  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60, place: 30, target: 100, guess: 20, music: 'mix', mode: 'timeline' }, 'clamped, junk ignored');
   x.send({ settings: 1, t: 'settings', music: 'k-pop' });
   x.send({ t: 'settings', music: 'he' }); // Israeli songs only
   assert.equal((await yy.until(m => m.settings?.music !== 'mix')).settings.music, 'he', 'song pool setting, junk ignored');
@@ -243,6 +243,38 @@ try {
   four[0].send({ t: 'peek', pick: 1, scroll: 2 });
   assert.deepEqual((await scr.until(m => m.peek)).peek, { turn: 0, pick: 1, scroll: 1 }, 'relayed, clamped');
   scr.send({ t: 'leave' });
+
+  // Bullseye: everyone picks a year at once; closer = more points, and the round ends once everyone has locked in
+  const y1 = player(), y2 = player();
+  await Promise.all([y1.open, y2.open]);
+  y1.send({ t: 'join', name: 'Y1', id: 'y1' });
+  const { code: yc } = await y1.until(m => m.phase === 'lobby');
+  y2.send({ t: 'join', name: 'Y2', room: yc, id: 'y2' });
+  await y1.until(m => m.players?.length === 2);
+  y2.send({ t: 'settings', mode: 'years' }); // only the host
+  assert.match((await y2.until(m => m.error)).error, /Only the host/);
+  y1.send({ t: 'settings', mode: 'years', target: 60 });
+  const ys = await y1.until(m => m.settings?.mode === 'years');
+  assert.equal(ys.win, 60, 'win = points target');
+  y1.send({ t: 'start' });
+  const yg = await y1.until(m => m.phase === 'guess');
+  assert.equal(yg.current.year, undefined, 'year hidden while guessing');
+  assert.deepEqual(yg.players.map(p => p.cards.length), [0, 0], 'no starting cards');
+  assert.ok(yg.placeLeft > 15000 && yg.placeLeft <= 20000, 'everyone gets the guess time');
+  y1.send({ t: 'year', year: 1990 });
+  const yw = await y2.until(m => m.players?.[0].acted);
+  assert.equal(yw.phase, 'guess', 'waits for everyone');
+  assert.equal(yw.result, null, "nobody sees anyone's guess yet");
+  y1.send({ t: 'year', year: 2000 }); // a second guess is ignored
+  y2.send({ t: 'year', year: 1500 }); // clamped to the ruler
+  const yr = await y1.until(m => m.phase === 'reveal' || m.phase === 'over');
+  const [yg1, yg2] = yr.result.guesses, real = yr.current.year;
+  assert.equal(yg1.year, 1990);
+  assert.equal(yg2.year, yr.span[0], 'clamped to the start of the ruler');
+  const pts = off => [20, 15, 12, 9, 6, 6, 3, 3, 3][off] ?? 0;
+  assert.equal(yg1.pts, pts(Math.abs(1990 - real)));
+  assert.equal(yr.players[0].score, yg1.pts, 'score = points');
+  y1.send({ t: 'leave' });
 
   const qr = await fetch(`http://localhost:${PORT}/qr?u=${encodeURIComponent('https://x.test/?room=ABCD')}`);
   assert.match(await qr.text(), /^<svg/);
