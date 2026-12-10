@@ -24,7 +24,7 @@ const FINAL_REVEAL = 5500; // ms the last round's ruler shows before the winner 
 const YEAR_REVEAL = +process.env.YEAR_REVEAL || 7000; // ms the Bullseye reveal (pins on the ruler, then the summary) stays up
 // which songs to deal: everything shuffled together, international hits (rock included), Israeli hits, or just rock
 const MUSIC = ['mix', 'intl', 'he', 'rock'];
-const MAX_PLAYERS = 4; // one TV screen's worth: everyone's timeline fits without scrolling
+const MAX_PLAYERS = { timeline: 4, years: 8 }; // Timeline: everyone's timeline fits one TV screen. Bullseye only needs a row each
 const STREAK = 3; // right answers in a row on your own turns that earn an extra steal
 const defaults = () => ({ ...Object.fromEntries(Object.entries(RULES).map(([k, r]) => [k, r.def])), music: 'mix', mode: 'timeline' });
 const isYears = room => room.settings.mode === 'years';
@@ -122,7 +122,7 @@ const REACTS = ['fire', 'heart', 'rock', 'skull', 'angry'];
 function applySettings(room, m) {
   for (const [k, r] of Object.entries(RULES)) if (Number.isFinite(m[k])) room.settings[k] = Math.max(r.min, Math.min(r.max, Math.round(m[k])));
   if (MUSIC.includes(m.music)) room.settings.music = m.music;
-  if (MODES.includes(m.mode)) room.settings.mode = m.mode;
+  if (MODES.includes(m.mode) && room.players.length <= MAX_PLAYERS[m.mode]) room.settings.mode = m.mode; // can't squeeze 8 players into Timeline
 }
 
 function newRoom() {
@@ -460,7 +460,7 @@ wss.on('connection', ws => {
       if (p) Object.assign(p, { ws, id, avatar });
       else if (r.kicked?.has(id) && r.phase !== 'lobby') return ws.send(JSON.stringify({ closed: { kicked: true } }));
       else if (r.phase !== 'lobby') return err('Game already started');
-      else if (r.players.length >= MAX_PLAYERS) return err(`Room ${r.code} is full (${MAX_PLAYERS} players max)`);
+      else if (r.players.length >= MAX_PLAYERS[r.settings.mode]) return err(`Room ${r.code} is full (${MAX_PLAYERS[r.settings.mode]} players max)`);
       else r.players.push(p = { name, id, avatar, ws, cards: [] });
       room = r;
       me = p;
@@ -488,6 +488,7 @@ wss.on('connection', ws => {
       // the host is whoever is first in the room: the creator, or the next player if they leave
       if (room.players[0] !== me) return err(`Only the host (${room.players[0].name}) can start the game`);
       if (room.players.length < 2) return err('You need at least 2 players to start. Invite a friend!');
+      if (room.players.length > MAX_PLAYERS[room.settings.mode]) return err(`Timeline is for up to ${MAX_PLAYERS.timeline} players. Switch to Bullseye`);
       const notReady = room.phase === 'lobby' ? room.players.slice(1).filter(p => online(p) && !room.votes?.has(p)) : [];
       if (notReady.length) return err(`Waiting for ${notReady.map(p => p.name).join(' & ')} to get ready`);
       startGame(room);

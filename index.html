@@ -280,7 +280,8 @@
   .yp.locked .yval b { background: none; color: var(--ok); } .yp.locked .needle { background: var(--ok); box-shadow: 0 0 16px var(--ok); } .yp.locked .needle::before { border-top-color: var(--ok); }
   .yrev { margin: 44px 0 4px; transition: opacity .9s ease-in; } .yrev.out { opacity: 0; }
   .fadein { animation: fadein .6s ease-out; } @keyframes fadein { from { opacity: 0; translate: 0 10px; } }
-  .yr-ruler { position: relative; height: 230px; margin: 0 22px; }
+  .yr-ruler { position: relative; height: max(230px, calc(80px + var(--rows, 1) * 78px)); margin: 0 22px; }
+  body.crowd .yr-ruler { zoom: min(1, calc(236 / (80 + 78 * var(--rows, 1)))); } /* a crowd's pins stacked 3-4 high: shrink them instead of growing the ruler */
   .yr-ruler .base { position: absolute; left: -12px; right: -12px; bottom: 26px; height: 2px; background: rgba(255,255,255,.3); }
   .yr-ruler .tk { position: absolute; bottom: 26px; width: 2px; height: 8px; translate: -50% 0; background: rgba(255,255,255,.35); }
   .yr-ruler .tk.lb { height: 14px; background: rgba(255,255,255,.7); }
@@ -331,6 +332,12 @@
   .ybar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, hsl(var(--h) 70% 50% / .3), hsl(var(--h) 80% 60% / .55)); transition: width .9s cubic-bezier(.3,1.2,.5,1); }
   .ybar span { position: relative; display: flex; gap: 5px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ybar .ic { height: 12px; }
   .row.done .ybar span { color: var(--ok); }
+  /* a crowd (5-8 players): one slim line per player, avatar beside the name */
+  body.crowd:not(.tv) .row { padding-top: 2px; padding-bottom: 2px; gap: 8px; }
+  body.crowd:not(.tv) .row .who { width: 92px; display: flex; align-items: center; gap: 6px; text-align: left; font-size: 12px; }
+  body.crowd:not(.tv) .row .who .av { margin: 0; width: 24px; height: 24px; flex: none; }
+  body.crowd:not(.tv) .ybar { height: 26px; }
+  body.crowd:not(.tv) .score b { font-size: 16px; }
   body.ymode .score span, body.ymode #summary .lb .tk { display: none; }
   body.tv .yrev { zoom: 1.35; } body.tv .ywait b { font-size: 44px; }
 
@@ -485,6 +492,15 @@
   @media (min-width: 900px) { body:not(.tv) { --fh: clamp(90px, 15vh, 190px); } body:not(.tv) .dancers { gap: clamp(40px, 7vw, 120px); } }
   body:not(.tv) .dancers { height: auto; gap: clamp(16px, 5vw, 64px); padding-bottom: 16px; }
   body:not(.tv) .dancers::before { height: 14px; }
+  .dancers.many { gap: 0; padding-left: 10px; padding-right: 10px; }
+  .dancers.many figure { flex: 1 1 0; min-width: 0; }
+  .dancers.many figure:nth-child(odd) { z-index: 1; }
+  .dancers.many figure:nth-child(even) { margin-bottom: 7vh; }
+  .dancers.many figcaption { display: block; max-width: calc((100vw - 20px) / var(--n) * 2 - 6px); overflow: hidden; text-overflow: ellipsis; font-size: 1.9vh; padding: .3vh 1.1vh; }
+  .dancers.many figcaption .ic { vertical-align: -.3vh; margin-right: .4vh; }
+  body:not(.tv) .dancers.many img { height: min(var(--fh), calc((100vw - 20px) / var(--n) * 1.9)); }
+  body:not(.tv) .dancers.many figure:nth-child(even) { margin-bottom: calc(var(--fh) * .42); }
+  body:not(.tv) .dancers.many figcaption { font-size: 11px; padding: 2px 7px; }
   body:not(.tv) .dancers img { height: var(--fh); --hop: -8px; } body:not(.tv) .dancers figure { gap: 6px; }
   body:not(.tv) .dancers figcaption { font-size: 12.5px; padding: 3px 10px; gap: 4px; box-shadow: 0 4px 12px -4px hsl(var(--h) 90% 55%); } body:not(.tv) .dancers figcaption .ic { height: 13px; }
   body:not(.tv) main:has(#join:not(.hidden) #menu:not(.hidden)) { padding-bottom: calc(var(--fh) + 40px + env(safe-area-inset-bottom)) !important; }
@@ -542,6 +558,13 @@
   body.tv .row .who .av { margin: 0; width: 30px; height: 30px; }
   body.tv .tl { padding-top: 22px; padding-bottom: 8px; }
   body.tv .tl-head { margin-top: 6px; }
+  body.tv.crowd #others { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--half, 4), auto); grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  body.tv.crowd .row { padding-top: 2px; padding-bottom: 2px; gap: 8px; min-width: 0; }
+  body.tv.crowd .row .who { width: 104px; font-size: 12px; } body.tv.crowd .row .who .av { width: 24px; height: 24px; }
+  body.tv.crowd .ybar { height: 26px; font-size: 11.5px; }
+  body.tv.crowd .board { zoom: 1.2; } body.tv.crowd .yrev { zoom: 1.2; } /* smaller standings text, same-size ruler */
+  body.tv.crowd .row .place { width: 16px; } body.tv.crowd .row .who { width: 96px; }
+  body.tv.crowd .score b { font-size: 18px; } body.tv.crowd .score small { font-size: 11px; }
   /* TV summary: song and verdict on the left, the standings on the right */
   body.tv #summary { zoom: calc(1.3 * var(--z, 1)); width: 720px; }
   body.tv #summary:popover-open { display: grid; grid-template-columns: 1fr 300px; column-gap: 28px; align-items: start; text-align: center; }
@@ -617,6 +640,7 @@
   .settings .modepick button .ic { grid-row: span 2; height: 26px; }
   .settings .modepick button b { min-width: 0; text-align: left; font: 800 16px var(--display); }
   .settings .modepick button small { font: 600 11.5px Inter, sans-serif; color: var(--dim); }
+  .settings .modepick button:disabled { opacity: .45; }
   .settings .modepick button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 35%, transparent); }
   body.tv .settings .modepick button { padding: 8px 12px; }
   .settings .seg.music { display: grid; grid-template-columns: repeat(4, 1fr); flex: 0 0 auto; width: min(250px, 64%); }
@@ -1518,6 +1542,8 @@
       document.body.classList.toggle('tv', tvMode);
       document.body.classList.toggle('remote', m.tv && !tvMode);
       document.body.classList.toggle('ymode', m.mode === 'years');
+      document.body.classList.toggle('crowd', m.mode === 'years' && m.players.length > 4); // 5-8 players: slimmer rows so everyone fits (two columns on a TV)
+      document.body.style.setProperty('--half', Math.ceil(m.players.length / 2));
       if (tvMode) localStorage.tvRoom = m.code;
       else localStorage.session = JSON.stringify({ name: m.players[m.you].name, room: m.code, avatar: myAvatar });
       render();
@@ -1806,7 +1832,8 @@
       { duration: 440, delay: 55 * i, easing: 'cubic-bezier(.3,1.3,.5,1)', fill: 'backwards' }));
   }
   const settingsHtml = (edit, S = state.settings, noMode) => `<div class="settings ${edit ? '' : 'ro'}">${noMode ? '' : edit
-      ? `<div class="modepick">${MODE_MINI.map(([k, l, ic, sub]) => `<button data-mode="${k}" class="${S.mode === k ? 'on' : ''}">${icon(ic)}<b>${l}</b><small>${sub}</small></button>`).join('')}</div>`
+      ? `<div class="modepick">${MODE_MINI.map(([k, l, ic, sub]) => { const full = k === 'timeline' && (state?.players?.length ?? 0) > 4; // Timeline fits 4
+          return `<button data-mode="${k}" class="${S.mode === k ? 'on' : ''}" ${full ? 'disabled' : ''}>${icon(ic)}<b>${l}</b><small>${full ? 'Up to 4 players' : sub}</small></button>`; }).join('')}</div>`
       : `<div><span>Mode</span><b class="val">${MODES.find(([k]) => k === S.mode)?.[1] ?? 'Timeline'}</b></div>`}<div><span>Songs</span>${edit
       ? `<span class="seg music">${MUSIC.map(([k, l]) => `<button data-music="${k}" class="${S.music === k ? 'on' : ''}">${l}</button>`).join('')}</span>`
       : `<b class="val">${MUSIC.find(([k]) => k === S.music)?.[1] ?? 'Mix'}</b>`}</div>${RULE_UI.filter(r => r[6] === S.mode).map(([k, label, fmt, step, min, max]) => {
@@ -1878,6 +1905,8 @@
       d.dataset.keys = keys.join('|');
     }
     d.classList.toggle('hidden', !ps.length);
+    d.classList.toggle('many', ps.length > 4); // a crowd: smaller dancers in a staggered front and back row
+    d.style.setProperty('--n', ps.length);
   }
   // host only: the rules live in a Settings pop-up
   // after a game it opens over the winner screen, and Done goes back to it
@@ -2029,7 +2058,7 @@
       h += `<div class="pin ${g.dd ? 'dd' : ''} ${g.off === 0 ? 'bull' : ''} ${ps.includes(me) ? 'me' : ''}" style="left:${x}%;--row:${row};--i:${i};--h:${hue(ps[0].name)}">
         <span class="pts ${tier(g.pts)}">${sgn(g.pts)}</span><span class="faces">${faces}</span><small>${year}</small></div>`;
     });
-    return `<div class="yr-ruler">${h}</div>`;
+    return `<div class="yr-ruler" style="--rows:${rows.length}">${h}</div>`; // more stacked rows of pins: a taller ruler, so the top ones clear the answer flag
   }
 
   // Bullseye standings, most points on top. During the reveal they first show the totals from before this song;
@@ -2055,7 +2084,7 @@
   function countIn() {
     if (state?.phase !== 'reveal' || yCounted) return;
     const rows = () => new Map([...$('others').children].map(r => [r.dataset.n, r]));
-    const first = new Map([...rows()].map(([n, r]) => [n, r.getBoundingClientRect().top]));
+    const first = new Map([...rows()].map(([n, r]) => [n, r.getBoundingClientRect()]));
     for (const r of $('others').children) if (r.querySelector('.add:not(.t-0)')) r.classList.add('gain'); // the +N slides into the total
     setTimeout(() => {
       if (state?.phase !== 'reveal') return;
@@ -2069,8 +2098,8 @@
           const step = t => { const k = Math.min(1, (t - t0) / 700); b.textContent = Math.round(from + (p.score - from) * k); if (k < 1) requestAnimationFrame(step); };
           b.textContent = from; requestAnimationFrame(step);
         }
-        const dy = first.get(n) - r.getBoundingClientRect().top;
-        if (dy) r.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 750, easing: 'cubic-bezier(.3,1.3,.5,1)' });
+        const a = first.get(n), b = r.getBoundingClientRect(), dx = a ? a.left - b.left : 0, dy = a ? a.top - b.top : 0;
+        if (dx || dy) r.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: 750, easing: 'cubic-bezier(.3,1.3,.5,1)' });
       }
     }, 550);
   }

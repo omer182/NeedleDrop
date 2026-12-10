@@ -302,6 +302,19 @@ try {
   assert.equal(yr.players[1].dd, 1, 'one double down used');
   y1.send({ t: 'leave' });
 
+  // Bullseye rooms take up to 8; a room that size can't switch to Timeline (4 max)
+  const crowd = Array.from({ length: 9 }, player);
+  await Promise.all(crowd.map(c => c.open));
+  crowd[0].send({ t: 'join', name: 'C0', settings: { mode: 'years' } });
+  const { code: cc } = await crowd[0].until(m => m.code);
+  for (let i = 1; i < 8; i++) { crowd[i].send({ t: 'join', name: `C${i}`, room: cc, id: `c${i}` }); await crowd[0].until(m => m.players?.length === i + 1); }
+  crowd[8].send({ t: 'join', name: 'C8', room: cc, id: 'c8' });
+  assert.match((await crowd[8].until(m => m.error)).error, /full \(8 players max\)/);
+  crowd[0].send({ t: 'settings', mode: 'timeline', win: 7 });
+  const cs = await crowd[0].until(m => m.settings?.win === 7);
+  assert.equal(cs.settings.mode, 'years', '8 players stay in Bullseye');
+  for (const c of crowd) c.send({ t: 'leave' });
+
   const qr = await fetch(`http://localhost:${PORT}/qr?u=${encodeURIComponent('https://x.test/?room=ABCD')}`);
   assert.match(await qr.text(), /^<svg/);
 
