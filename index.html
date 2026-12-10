@@ -94,6 +94,8 @@
   .hero::before { content: ''; position: absolute; inset: -20%; border-radius: 50%; background: radial-gradient(circle, rgba(255,79,139,.35), transparent 65%); }
   .title { font: 800 40px/1 var(--display); text-align: center; letter-spacing: -.04em; margin: 0 0 8px; }
   .tag { text-align: center; color: var(--dim); margin: 0 auto 24px; max-width: 320px; }
+  .credit { text-align: center; margin: 14px 0 10px; font-size: 12px; font-weight: 600; color: var(--dim); opacity: .75; } /* start menu only: never in a room, never on the TV */
+  .credit a { color: inherit; text-underline-offset: 2px; } .credit a:hover { color: var(--ink); } body.tv .credit { display: none; }
 
   .back { background: none; border: 0; color: var(--dim); font: 600 15px Inter, sans-serif; padding: 6px 0; cursor: pointer; }
   .code-in { text-align: center; font: 800 34px var(--display); letter-spacing: .35em; text-transform: uppercase; padding: 14px 0 14px .35em; }
@@ -854,6 +856,7 @@
       <button class="btn" id="hostBtn">Host a game</button>
       <button class="btn ghost" id="joinMenuBtn" style="margin-top:12px">Join a game</button>
       <button class="tvcta" id="tvBtn"><span class="tvic" id="tvIc"></span><span><b>TV mode</b><small>Big screen plays the music, phones are the remotes</small></span><span class="go" id="tvGo"></span></button>
+      <p class="credit">Built by Rio · <a href="https://ko-fi.com/omer182" target="_blank" rel="noopener noreferrer">☕ Support</a></p>
     </div>
     <div id="setup" class="hidden">
       <p class="tag">Pick a game</p>

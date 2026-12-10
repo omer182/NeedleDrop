@@ -1,5 +1,7 @@
 # Needle Drop
 
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/omer182)
+
 A multiplayer music timeline party game in the browser. Everyone hears the same song, and the player whose turn it is drops it into the right spot on their timeline of years. Think they got it wrong? Bet a steal on another spot to **steal** it. The first to fill their timeline wins.
 
 No app to install and no cards to scan: the songs play right in the page, and phones join with a 4-letter room code, an invite link or a QR code.
