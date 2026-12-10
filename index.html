@@ -2505,7 +2505,7 @@
     $('code').value = $('code').value.toUpperCase().replace(/[^A-Z]/g, '');
     if ($('code').value.length === 4) send({ t: 'taken', room: $('code').value });
   };
-  if (roomParam) { $('code').value = roomParam; showForm('join'); } else if (!localStorage.tvRoom && !session()?.room) menuDance();
+  if (roomParam) { $('code').value = roomParam; showForm('join'); } else menuDance(); // a rejoin swaps in the room's own dancers
   $('joinBtn').onclick = () => {
     const code = mode === 'host' ? '' : $('code').value;
     if (!$('name').value.trim()) return ($('err').textContent = 'Pick a name');
