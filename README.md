@@ -1,6 +1,6 @@
 # Needle Drop
 
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/omer182)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/riothefirst)
 
 A multiplayer music timeline party game in the browser. Everyone hears the same song, and the player whose turn it is drops it into the right spot on their timeline of years. Think they got it wrong? Bet a steal on another spot to **steal** it. The first to fill their timeline wins.
 
