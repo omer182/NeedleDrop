@@ -19,7 +19,7 @@ const MODES = ['timeline', 'years'];
 // Bullseye points by how many years off the guess is: spot on 20, then every year closer is worth more, 15+ off nothing
 const yearPoints = off => off == null ? 0 : [20, 16, 14, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1][off] ?? 0;
 // Bullseye double down: bet that you'll nail the exact year. Spot on: +10 on top; anything else: -5. A couple per game
-const DOUBLE_DOWNS = 2, DD_WIN = 10, DD_LOSE = 5;
+const DOUBLE_DOWNS = 2, DD_WIN = 10, DD_LOSE = 5, BULL_BONUS = 5; // spot on: +5 more without a double down, +10 with one; a missed double down scores -5
 const FINAL_REVEAL = 5500; // ms the last round's ruler shows before the winner screen
 const YEAR_REVEAL = +process.env.YEAR_REVEAL || 7000; // ms the Bullseye reveal (pins on the ruler, then the summary) stays up
 // which songs to deal: everything shuffled together, international hits (rock included), Israeli hits, or just rock
@@ -259,10 +259,10 @@ function resolveYears(room) {
   clearTimeout(room.timer);
   const y = room.current.year, target = room.settings.target;
   // who could cross the line with this song (before scoring it)
-  const onMatch = room.players.filter(p => room.yguess.has(p) && score(p) + yearPoints(0) + (room.yguess.get(p).dd ? DD_WIN : 0) >= target);
+  const onMatch = room.players.filter(p => room.yguess.has(p) && score(p) + yearPoints(0) + (room.yguess.get(p).dd ? DD_WIN : BULL_BONUS) >= target);
   const guesses = room.players.map(p => {
     const g = room.yguess.get(p), off = g ? Math.abs(g.year - y) : null;
-    const pts = yearPoints(off) + (g?.dd ? (off === 0 ? DD_WIN : -DD_LOSE) : 0);
+    const pts = off == null ? 0 : off === 0 ? yearPoints(0) + (g.dd ? DD_WIN : BULL_BONUS) : g.dd ? -DD_LOSE : yearPoints(off);
     p.points = Math.max(0, (p.points ?? 0) + pts); // a lost double down can't take you below zero
     p.streak = off != null && off <= 2 ? (p.streak ?? 0) + 1 : 0;
     return { name: p.name, year: g?.year ?? null, off, pts, ms: g?.ms ?? null, dd: !!g?.dd };

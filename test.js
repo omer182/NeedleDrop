@@ -293,11 +293,11 @@ try {
   assert.equal(yg1.year, 1990);
   assert.equal(yg2.year, yr.span[0], 'clamped to the start of the ruler');
   const pts = off => [20, 16, 14, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1][off] ?? 0;
-  assert.equal(yg1.pts, pts(Math.abs(1990 - real)));
+  assert.equal(yg1.pts, 1990 === real ? 25 : pts(Math.abs(1990 - real)), 'spot on gets a 5-point bonus');
   assert.equal(yr.players[0].score, yg1.pts, 'score = points');
   const off2 = Math.abs(yg2.year - real);
   assert.equal(yg2.dd, true);
-  assert.equal(yg2.pts, pts(off2) + (off2 === 0 ? 10 : -5), 'double down: +10 spot on, -5 otherwise');
+  assert.equal(yg2.pts, off2 === 0 ? 30 : -5, 'double down: 30 spot on, -5 otherwise');
   assert.equal(yr.players[1].score, Math.max(0, yg2.pts), 'never below zero');
   assert.equal(yr.players[1].dd, 1, 'one double down used');
   y1.send({ t: 'leave' });

@@ -282,22 +282,25 @@
   .yp.locked .yval b { background: none; color: var(--ok); } .yp.locked .needle { background: var(--ok); box-shadow: 0 0 16px var(--ok); } .yp.locked .needle::before { border-top-color: var(--ok); }
   .yrev { margin: 44px 0 4px; transition: opacity .9s ease-in; } .yrev.out { opacity: 0; }
   .fadein { animation: fadein .6s ease-out; } @keyframes fadein { from { opacity: 0; translate: 0 10px; } }
-  .yr-ruler { position: relative; height: max(230px, calc(80px + var(--rows, 1) * 78px)); margin: 0 22px; }
-  body.crowd .yr-ruler { zoom: min(1, calc(236 / (80 + 78 * var(--rows, 1)))); } /* a crowd's pins stacked 3-4 high: shrink them instead of growing the ruler */
+  .yr-ruler { --rh: 96px; position: relative; height: max(230px, calc(80px + var(--rows, 1) * var(--rh))); margin: 0 22px; }
+  body.crowd .yr-ruler { zoom: min(1, calc(260 / (80 + 96 * var(--rows, 1)))); } /* a crowd's pins stacked 3-4 high: shrink them instead of growing the ruler */
   .yr-ruler .base { position: absolute; left: -12px; right: -12px; bottom: 26px; height: 2px; background: rgba(255,255,255,.3); }
   .yr-ruler .tk { position: absolute; bottom: 26px; width: 2px; height: 8px; translate: -50% 0; background: rgba(255,255,255,.35); }
   .yr-ruler .tk.lb { height: 14px; background: rgba(255,255,255,.7); }
   .yr-ruler .tk b { position: absolute; top: 18px; left: 50%; translate: -50% 0; font: 800 11px var(--display); color: var(--dim); }
-  .pin { position: absolute; z-index: 1; bottom: calc(34px + var(--row) * 78px); translate: -50% 0; display: flex; flex-direction: column; align-items: center;
+  .pin { position: absolute; z-index: 1; bottom: calc(34px + var(--row) * var(--rh)); translate: -50% 0; display: flex; flex-direction: column; align-items: center;
     animation: pinDrop .5s calc(var(--i) * .12s) cubic-bezier(.3,1.6,.5,1) backwards; }
   /* a stem from the pin down to its year on the ruler, with a dot where it lands */
-  .pin { --stem: calc(8px + var(--row) * 78px); --h: 250; }
+  .pin { --stem: calc(8px + var(--row) * var(--rh)); --h: 250; }
   .pin::after { content: ''; position: absolute; z-index: -1; top: 100%; left: 50%; width: 2px; height: var(--stem); translate: -50% 0;
     background: linear-gradient(hsl(var(--h) 90% 70%), hsl(var(--h) 90% 70% / .5)); }
   .pin::before { content: ''; position: absolute; top: calc(100% + var(--stem) - 4px); left: 50%; width: 8px; height: 8px; translate: -50% 0; border-radius: 50%;
     background: hsl(var(--h) 90% 70%); box-shadow: 0 0 8px hsl(var(--h) 90% 60%); }
   .pin.bull { --h: 45; }
-  .pin .faces { display: flex; gap: 6px; }
+  .pin .faces { display: flex; gap: 4px; }
+  .pin .face { display: flex; flex-direction: column; align-items: center; width: 50px; }
+  .pin .face i { font: 800 12px/1.2 Inter, sans-serif; font-style: normal; color: var(--ink); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 3px; text-shadow: 0 1px 4px #000; }
+  .pin .face.me i { color: var(--accent); font-size: 14px; letter-spacing: .04em; }
   .standings .lastg { display: block; font: 600 12px Inter, sans-serif; font-style: normal; color: var(--dim); margin-top: 2px; }
   .t-neg { color: #ff5d6c !important; }
   .ddtag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 99px; font: 800 10.5px Inter, sans-serif; letter-spacing: .04em; text-transform: uppercase;
@@ -1836,8 +1839,8 @@
     if (mode === 'years') return `<p class="kicker">How to play · Bullseye</p><ol>
       <li>${icon('note')}<span><b>A song plays</b> and everyone guesses at the same time.</span></li>
       <li>${icon('vinyl')}<span><b>Swipe the ruler</b> to the year you think it came out, and lock it in. ${guess}s.</span></li>
-      <li>${icon('crown')}<span><b>Spot on = 20 points.</b> Every year closer earns more: 1 off 16, 2 off 14, 3 off 12… down to 1 point at 14 off.</span></li>
-      <li>${icon('fire')}<span><b>Double down</b> twice a game: spot on wins 10 more, anything else costs 5.</span></li>
+      <li>${icon('crown')}<span><b>Spot on = 25 points.</b> Every year closer earns more: 1 off 16, 2 off 14, 3 off 12… down to 1 point at 14 off.</span></li>
+      <li>${icon('fire')}<span><b>Double down</b> twice a game: spot on wins 30, anything else costs you 5.</span></li>
       <li>${icon('trophy')}<span><b>First to ${target} points</b> wins.</span></li></ol>`;
     return `<p class="kicker">How to play</p><ol>
       <li>${icon('note')}<span><b>A song plays</b> for everyone. Guess what year it's from.</span></li>
@@ -2014,7 +2017,7 @@
     for (let y = lo; y <= hi; y++) h += `<i class="${y % 10 ? y % 5 ? '' : 'mid' : 'big'}">${y % 5 ? '' : `<b>${y}</b>`}</i>`;
     $('rtrack').innerHTML = h;
   }
-  // Double down: a toggle next to Lock in. Spot on +10, anything else -5. Two per game
+  // Double down: a toggle next to Lock in. Spot on 30 points, anything else -5. Two per game
   const drawDD = () => {
     const left = state?.players?.[state.you]?.dd ?? 0;
     $('ddBtn').classList.toggle('on', yDD);
@@ -2072,12 +2075,12 @@
     for (const g of gs) groups.at(-1)?.year === g.year && groups.at(-1).items[0].pts === g.pts ? groups.at(-1).items.push(g) : groups.push({ year: g.year, items: [g] });
     const rows = []; // right edge (in %) of the last pin on each row
     groups.forEach(({ year, items }, i) => {
-      const x = +pct(year), half = (11 + 10 * (items.length - 1)) / 2;
+      const x = +pct(year), half = (14 + 13 * (items.length - 1)) / 2;
       let row = rows.findIndex(edge => x - half > edge + 2);
       if (row < 0) row = rows.length;
       rows[row] = x + half;
       const ps = items.map(g => players.find(q => q.name === g.name) ?? { name: g.name }), g = items[0];
-      const faces = ps.map(p => p.avatar ? `<img src="${sprite(p.avatar, 'head')}" alt="${esc(p.name)}" style="--h:${hue(p.name)}">` : '').join('');
+      const faces = ps.map(p => `<span class="face${p === me ? ' me' : ''}">${p.avatar ? `<img src="${sprite(p.avatar, 'head')}" alt="" style="--h:${hue(p.name)}">` : ''}<i dir="auto">${esc(p === me ? 'YOU' : p.name)}</i></span>`).join('');
       h += `<div class="pin ${g.dd ? 'dd' : ''} ${g.off === 0 ? 'bull' : ''} ${ps.includes(me) ? 'me' : ''}" style="left:${x}%;--row:${row};--i:${i};--h:${hue(ps[0].name)}">
         <span class="pts ${tier(g.pts)}">${sgn(g.pts)}</span><span class="faces">${faces}</span><small>${year}</small></div>`;
     });
