@@ -16,8 +16,11 @@ const RULES = {
 // game modes: 'timeline' = take turns dropping songs into your own timeline (steals and all);
 // 'years' = Bullseye: everyone hears the song and picks its year at the same time, closer = more points
 const MODES = ['timeline', 'years'];
-// Bullseye points by how many years off the guess is: spot on 20, 1 off 15, ... 9+ off nothing. ~10 songs to reach 100
-const yearPoints = off => off == null ? 0 : [20, 15, 12, 9, 6, 6, 3, 3, 3][off] ?? 0;
+// Bullseye points by how many years off the guess is: spot on 20, then every year closer is worth more, 15+ off nothing
+const yearPoints = off => off == null ? 0 : [20, 16, 14, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1][off] ?? 0;
+// Bullseye double down: bet that you'll nail the exact year. Spot on: +10 on top; anything else: -5. A couple per game
+const DOUBLE_DOWNS = 2, DD_WIN = 10, DD_LOSE = 5;
+const FINAL_REVEAL = 5500; // ms the last round's ruler shows before the winner screen
 const YEAR_REVEAL = +process.env.YEAR_REVEAL || 7000; // ms the Bullseye reveal (pins on the ruler, then the summary) stays up
 // which songs to deal: everything shuffled together, international hits (rock included), Israeli hits, or just rock
 const MUSIC = ['mix', 'intl', 'he', 'rock'];
@@ -30,7 +33,7 @@ const load = (file, he) => JSON.parse(readFileSync(new URL(file, import.meta.url
   .map(([artist, title, year, id, country]) => ({ artist, title, year, he, id, country }));
 const POOLS = { intl: load('./songs.json', false), he: load('./songs-he.json', true), rock: load('./songs-rock.json', false) };
 const REVEAL = +process.env.REVEAL || 4000; // ms the turn summary stays up before the next song
-const SUSPENSE = +process.env.SUSPENSE || 3200; // ms of drumroll before the answer when this card could win the game
+const SUSPENSE = +process.env.SUSPENSE || 2200; // the drumroll clip's closing hit lands right on the answer // ms of drumroll before the answer when this card could win the game
 const COUNTDOWN = +(process.env.COUNTDOWN ?? 4000); // ms of 3-2-1-go before the first song of a game
 // a rock hit may also be in the international list: deal it once
 const songKey = s => `${s.artist}|${s.title}`.toLowerCase().replace(/\s*\(.*?\)/g, '').replace(/[^\p{L}\p{N}|]+/gu, '');
@@ -43,6 +46,7 @@ const SPAN = spanOf(POOLS.mix);
 // shown in the corner of the menu and lobby: package version + the commit the image was built from
 const VERSION = `v${JSON.parse(readFileSync(new URL('./package.json', import.meta.url))).version}${process.env.GIT_SHA ? ` · ${process.env.GIT_SHA.slice(0, 7)}` : ''}`;
 const rooms = new Map();
+const DRUMROLL = readFileSync(new URL('./drumroll.mp3', import.meta.url));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const server = http.createServer(async (req, res) => {
@@ -52,6 +56,10 @@ const server = http.createServer(async (req, res) => {
     if (!/^https?:\/\//.test(u) || u.length > 300) { res.writeHead(400); return res.end(); }
     res.writeHead(200, { 'content-type': 'image/svg+xml' });
     return res.end(await QRCode.toString(u, { type: 'svg', margin: 2 }));
+  }
+  if (url.pathname === '/drumroll.mp3') { // match point drumroll (BigSoundBank, royalty free)
+    res.writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=86400' });
+    return res.end(DRUMROLL);
   }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   res.end(readFileSync(new URL('./index.html', import.meta.url), 'utf8').replace('__VERSION__', VERSION));
@@ -129,7 +137,7 @@ function newRoom() {
 function broadcast(room) {
   const { code, phase, turn, current, result, guess } = room;
   const players = room.players.map(p => ({
-    name: p.name, avatar: p.avatar, cards: p.cards, score: score(p), tokens: p.tokens, streak: p.streak ?? 0, online: p.ws.readyState === 1, acted: !!room.acted?.has(p), ready: !!room.votes?.has(p),
+    name: p.name, avatar: p.avatar, cards: p.cards, score: score(p), tokens: p.tokens, streak: p.streak ?? 0, online: p.ws.readyState === 1, acted: !!room.acted?.has(p), ready: !!room.votes?.has(p), dd: p.dd ?? 0, doubled: !!room.yguess?.get(p)?.dd,
   }));
   const hidden = phase === 'guess' || phase === 'steal'; // hide the answer until resolved
   const cur = current && (hidden ? { preview: current.preview } : current);
@@ -161,10 +169,10 @@ function removePlayer(r, leaver, kicked) {
   // dropped off doesn't end everyone's game either: in both cases the next phone becomes host instead.
   if (!r.players.length && !r.screens) return closeRoom(r, { by: leaver.name, avatar: leaver.avatar });
   if (!r.screens && !kicked && i === 0) return closeRoom(r, { by: leaver.name, avatar: leaver.avatar });
-  if (!r.players.length) { clearTimeout(r.timer); r.phase = 'lobby'; return broadcast(r); } // TV waits for new players
+  if (!r.players.length) { clearTimeout(r.timer); r.phase = 'lobby'; r.votes = new Set(); return broadcast(r); } // TV waits for new players
   if (r.phase === 'lobby') return broadcast(r);
   if (isYears(r)) { // nobody has a turn: just carry on without them
-    if (r.players.length < 2 && r.phase !== 'over') { clearTimeout(r.timer); r.phase = 'lobby'; return broadcast(r); }
+    if (r.players.length < 2 && r.phase !== 'over') { clearTimeout(r.timer); r.phase = 'lobby'; r.votes = new Set(); return broadcast(r); }
     if (r.phase === 'guess' && allGuessed(r)) return resolveYears(r);
     return broadcast(r);
   }
@@ -172,7 +180,7 @@ function removePlayer(r, leaver, kicked) {
   // keep the turn pointing at the same player; in reveal, 'next' will step forward from here
   if (i < r.turn || (wasTurn && r.phase === 'reveal')) r.turn = (r.turn - 1 + n) % n;
   r.turn %= n;
-  if (n < 2) { clearTimeout(r.timer); r.phase = 'lobby'; return broadcast(r); } // alone: back to the lobby to invite more
+  if (n < 2) { clearTimeout(r.timer); r.phase = 'lobby'; r.votes = new Set(); return broadcast(r); } // alone: back to the lobby to invite more
   if (wasTurn && (r.phase === 'guess' || r.phase === 'steal')) { clearTimeout(r.timer); return nextSong(r); } // their song is dropped
   if (r.phase === 'steal' && allActed(r)) return resolve(r);
   broadcast(r);
@@ -250,21 +258,28 @@ function resolveYears(room) {
   if (room.phase !== 'guess') return;
   clearTimeout(room.timer);
   const y = room.current.year, target = room.settings.target;
-  // match point: someone who guessed could cross the line with this song. Drumroll first, as in the timeline game
-  const onMatch = room.players.filter(p => room.yguess.has(p) && score(p) + yearPoints(0) >= target);
-  room.suspenseEnds = onMatch.length ? Date.now() + SUSPENSE : 0;
-  room.matchPoint = onMatch.map(p => p.name);
+  // who could cross the line with this song (before scoring it)
+  const onMatch = room.players.filter(p => room.yguess.has(p) && score(p) + yearPoints(0) + (room.yguess.get(p).dd ? DD_WIN : 0) >= target);
   const guesses = room.players.map(p => {
-    const g = room.yguess.get(p), off = g ? Math.abs(g.year - y) : null, pts = yearPoints(off);
-    p.points = (p.points ?? 0) + pts;
+    const g = room.yguess.get(p), off = g ? Math.abs(g.year - y) : null;
+    const pts = yearPoints(off) + (g?.dd ? (off === 0 ? DD_WIN : -DD_LOSE) : 0);
+    p.points = Math.max(0, (p.points ?? 0) + pts); // a lost double down can't take you below zero
     p.streak = off != null && off <= 2 ? (p.streak ?? 0) + 1 : 0;
-    return { name: p.name, year: g?.year ?? null, off, pts, ms: g?.ms ?? null };
+    return { name: p.name, year: g?.year ?? null, off, pts, ms: g?.ms ?? null, dd: !!g?.dd };
   });
-  room.result = { mode: 'years', year: y, guesses };
   const won = room.players.some(p => score(p) >= target);
-  room.phase = won ? 'over' : 'reveal';
-  if (!won) {
-    const run = room.run, hold = YEAR_REVEAL + (room.suspenseEnds ? SUSPENSE : 0);
+  // the drumroll only plays for the round that actually ends the game: being near the line every round got old fast
+  room.suspenseEnds = won ? Date.now() + SUSPENSE : 0;
+  room.matchPoint = won ? onMatch.map(p => p.name) : [];
+  room.result = { mode: 'years', year: y, guesses, final: won };
+  // the last round still gets its ruler, pins and points; then the winner screen
+  room.phase = 'reveal';
+  if (won) {
+    const run = room.run, hold = FINAL_REVEAL + SUSPENSE;
+    room.revealEnds = Date.now() + hold;
+    room.timer = setTimeout(() => { if (room.phase === 'reveal' && room.run === run) { room.phase = 'over'; broadcast(room); } }, hold);
+  } else {
+    const run = room.run, hold = YEAR_REVEAL;
     room.revealEnds = Date.now() + hold;
     room.timer = setTimeout(() => room.phase === 'reveal' && room.run === run && advance(room), hold);
     const pre = room.prefetch = { player: null, song: draw(room) };
@@ -338,7 +353,7 @@ async function startGame(room) {
   room.deck = shuffle([...POOLS[room.settings.music]]);
   room.span = spanOf(POOLS[room.settings.music]);
   const years = isYears(room);
-  for (const p of room.players) { p.cards = []; p.base = 0; p.tokens = years ? 0 : room.settings.tokens; p.streak = 0; p.points = years ? 0 : undefined; }
+  for (const p of room.players) { p.cards = []; p.base = 0; p.tokens = years ? 0 : room.settings.tokens; p.streak = 0; p.points = years ? 0 : undefined; p.dd = years ? DOUBLE_DOWNS : 0; }
   broadcast(room);
   if (years) return nextSong(room); // no starting cards: nobody has a timeline
   for (const p of [...room.players]) {
@@ -400,9 +415,16 @@ wss.on('connection', ws => {
     // TV mode: a big screen hosts the room and plays the music; phones join as players/remotes.
     // A refreshed TV passes its old code and gets the same room back.
     if (m.t === 'tv') {
-      room = rooms.get(String(m.room ?? '').toUpperCase()) ?? newRoom();
+      const old = rooms.get(String(m.room ?? '').toUpperCase());
+      room = old ?? newRoom();
+      if (!old && m.settings && typeof m.settings === 'object') applySettings(room, m.settings); // picked on the TV before its lobby
       (room.screens ??= new Set()).add(ws);
       me = null; screen = true;
+      return broadcast(room);
+    }
+    // a TV room's rules are set on the TV (it's the host screen), between games
+    if (screen && m.t === 'settings' && room && (room.phase === 'lobby' || room.phase === 'over')) {
+      applySettings(room, m);
       return broadcast(room);
     }
     if (screen && m.t === 'leave') { // the TV leaving ends the party
@@ -449,8 +471,16 @@ wss.on('connection', ws => {
 
     // host tweaks the rules between games: { t: 'settings', win?, tokens?, steal? }
     if (m.t === 'settings' && (room.phase === 'lobby' || room.phase === 'over')) {
+      if (room.screens?.size) return err('Change the settings on the TV');
       if (room.players[0] !== me) return err('Only the host can change the rules');
       applySettings(room, m);
+      return broadcast(room);
+    }
+
+    // lobby: each player taps Ready; the host (always ready) can start once everyone still here is
+    if (m.t === 'ready' && room.phase === 'lobby' && room.players[0] !== me) {
+      room.votes ??= new Set();
+      m.ready === false ? room.votes.delete(me) : room.votes.add(me);
       return broadcast(room);
     }
 
@@ -458,6 +488,8 @@ wss.on('connection', ws => {
       // the host is whoever is first in the room: the creator, or the next player if they leave
       if (room.players[0] !== me) return err(`Only the host (${room.players[0].name}) can start the game`);
       if (room.players.length < 2) return err('You need at least 2 players to start. Invite a friend!');
+      const notReady = room.phase === 'lobby' ? room.players.slice(1).filter(p => online(p) && !room.votes?.has(p)) : [];
+      if (notReady.length) return err(`Waiting for ${notReady.map(p => p.name).join(' & ')} to get ready`);
       startGame(room);
     }
 
@@ -475,7 +507,9 @@ wss.on('connection', ws => {
     if (m.t === 'year' && room.phase === 'guess' && isYears(room) && !room.acted.has(me)) {
       const [lo, hi] = room.span ?? SPAN;
       const year = Math.max(lo, Math.min(hi, Math.round(+m.year) || 0));
-      room.yguess.set(me, { year, ms: Date.now() - (room.placeEnds - room.settings.guess * 1000) });
+      const dd = !!m.dd && me.dd > 0; // double down, if they have one left
+      if (dd) me.dd--;
+      room.yguess.set(me, { year, dd, ms: Date.now() - (room.placeEnds - room.settings.guess * 1000) });
       room.acted.add(me);
       if (allGuessed(room)) return resolveYears(room);
       return broadcast(room);

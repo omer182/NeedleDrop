@@ -57,10 +57,12 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 
 - **Two game modes**, picked by the host in Settings:
   - **Timeline:** take turns dropping each song into your own timeline, with steals.
-  - **Bullseye:** everyone hears the song and swipes a year ruler at the same time. Spot on is 20 points, then 15, 12, 9, 6 and 3 the further off you are (9+ years off scores nothing). First to 100 wins, about 10 songs. The reveal drops everyone's pin on a ruler, then the real year.
+  - **Bullseye:** everyone hears the song and swipes a year ruler at the same time. Spot on is 20 points, then every year closer is worth more: 1 off 16, 2 off 14, 3 off 12, down to 1 point at 14 off (15+ scores nothing). First to 100 wins. The reveal drops everyone's pin on a ruler, then the real year. There's no separate round summary: the ruler stays up, each player's points slide into the standings below, and the rows re-sort by place. The drumroll only plays for the round that wins the game, and that round's ruler shows before the winner screen.
+- **Ready up:** in the lobby every player taps Ready (it pulses until they do); the host's Start button lights up once everyone is ready.
 - **TV podium:** at the end of a game the TV reveals 3rd, then 2nd, then the winner, Kahoot style.
 - **Phones as controllers:** host a room, share the link, and play together with live updates.
-- **TV mode:** open the game on a TV or laptop and it becomes the stage. It shows a QR code to join, plays the music and shows everyone's timelines.
+- **TV mode:** open the game on a TV or laptop and it becomes the stage. It shows a QR code to join, plays the music and shows everyone's timelines. The TV is the host screen: you pick the game and rules on it before its lobby opens, and change them there (gear) between games; phones can't.
+- **Double down (Bullseye):** twice a game, bet on your guess before locking it in. Spot on wins 10 extra points; anything else costs 5 (a score never drops below 0). Everyone sees who doubled down.
 - **Stealing:** when it's someone else's turn, bet a steal on a different spot. If they're wrong and you're right, the card is yours and you get the steal back; a missed steal is gone. Three right in a row on your own turns earns an extra steal.
 - **Pick the music:** the host picks the song list from the lobby's Settings (gear) button: Mix (everything), Global, Israeli or Rock.
 - **Turn summary:** after every drop, a card shows the song and year and who won it: nailed it, missed, or stolen (and whose steals missed), with the standings underneath. Whoever overtakes someone slides up past them.
@@ -216,3 +218,7 @@ The musician avatars are hand-drawn pixel-art fan tributes. This project is not 
 ## License
 
 [MIT](LICENSE)
+
+## Credits
+
+Drumroll sound: "Drum roll 3 s" (ID 2406) from [BigSoundBank](https://bigsoundbank.com), royalty free.

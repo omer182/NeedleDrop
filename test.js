@@ -7,6 +7,11 @@ const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOW
 await new Promise(r => setTimeout(r, 500));
 
 function player() { return player2(PORT); }
+// lobby: the guests tap Ready, and the host sees it before starting
+async function readyUp(host, ...guests) {
+  for (const g of guests) g.send({ t: 'ready' });
+  await host.until(m => m.players?.length > guests.length && m.players.slice(1).every(p => p.ready));
+}
 function player2(port) {
   const ws = new WebSocket(`ws://localhost:${port}`);
   const waiters = [];
@@ -38,6 +43,11 @@ try {
   c.send({ t: 'join', name: 'Ann', room: code, id: 'other-phone' });
   assert.match((await c.until(m => m.error)).error, /already in this room/);
 
+  a.send({ t: 'start' }); // Ben isn't ready yet
+  assert.match((await a.until(m => m.error)).error, /Waiting for Ben to get ready/);
+  b.send({ t: 'ready', ready: false });
+  b.send({ t: 'ready' });
+  assert.equal((await a.until(m => m.players[1].ready)).players[0].ready, false, 'the host needs no Ready');
   a.send({ t: 'start' });
   const cd = await a.until(m => m.phase === 'loading');
   assert.ok(cd.startLeft > 0 && cd.startLeft <= 600, 'countdown sent with the start');
@@ -110,6 +120,7 @@ try {
   const { code: code2 } = await x.until(m => m.phase === 'lobby');
   yy.send({ t: 'join', name: 'Y', room: code2 });
   await x.until(m => m.players.length === 2);
+  await readyUp(x, yy);
   x.send({ t: 'start' });
   await x.until(m => m.phase === 'guess');
   x.send({ t: 'place', index: 0 });
@@ -176,6 +187,7 @@ try {
   await t1.until(m => m.players.length === 2);
   t1.send({ t: 'settings', place: 1 }); // clamped to the 10s minimum
   assert.equal((await t1.until(m => m.settings.place !== 30)).settings.place, 10);
+  await readyUp(t1, t2);
   t1.send({ t: 'start' });
   const tg = await t1.until(m => m.phase === 'guess');
   assert.ok(tg.placeLeft > 8000 && tg.placeLeft <= 10000, 'place countdown sent');
@@ -211,6 +223,7 @@ try {
   d2.send({ t: 'join', name: 'D2', room: dc, id: 'd2' });
   d3.send({ t: 'join', name: 'D3', room: dc, id: 'd3' });
   await d1.until(m => m.players.length === 3);
+  await readyUp(d1, d2, d3);
   d1.send({ t: 'start' });
   await d1.until(m => m.phase === 'guess');
   d1.send({ t: 'place', index: 0 });
@@ -227,8 +240,9 @@ try {
   // TV room: 4 players max, and the TV sees the active phone's pick and scroll live
   const scr = player();
   await scr.open;
-  scr.send({ t: 'tv' });
-  const { code: tvc } = await scr.until(m => m.code);
+  scr.send({ t: 'tv', settings: { mode: 'timeline', music: 'rock' } });
+  const tvFirst = await scr.until(m => m.code), tvc = tvFirst.code;
+  assert.equal(tvFirst.settings.music, 'rock', 'a new TV room starts with the rules picked on the TV');
   const four = [player(), player(), player(), player(), player()];
   await Promise.all(four.map(f => f.open));
   for (const [i, f] of four.slice(0, 4).entries()) { f.send({ t: 'join', name: `P${i}`, room: tvc, id: `p${i}` }); await scr.until(m => m.players.length === i + 1); }
@@ -237,6 +251,11 @@ try {
   assert.deepEqual((await four[4].until(m => m.taken)).taken, [], 'bare joins have no icon');
   four[4].send({ t: 'join', name: 'P4', room: tvc, id: 'p4' });
   assert.match((await four[4].until(m => m.error)).error, /full \(4 players max\)/);
+  await readyUp(four[0], ...four.slice(1, 4));
+  four[0].send({ t: 'settings', win: 5 }); // a TV room's rules live on the TV
+  assert.match((await four[0].until(m => m.error)).error, /on the TV/);
+  scr.send({ t: 'settings', win: 5 });
+  assert.equal((await four[0].until(m => m.settings?.win === 5)).settings.win, 5, 'the TV sets the rules');
   four[0].send({ t: 'start' });
   await scr.until(m => m.phase === 'guess');
   four[1].send({ t: 'peek', pick: 0, scroll: 0.5 }); // not their turn: not relayed
@@ -256,6 +275,7 @@ try {
   y1.send({ t: 'settings', mode: 'years', target: 60 });
   const ys = await y1.until(m => m.settings?.mode === 'years');
   assert.equal(ys.win, 60, 'win = points target');
+  await readyUp(y1, y2);
   y1.send({ t: 'start' });
   const yg = await y1.until(m => m.phase === 'guess');
   assert.equal(yg.current.year, undefined, 'year hidden while guessing');
@@ -266,14 +286,20 @@ try {
   assert.equal(yw.phase, 'guess', 'waits for everyone');
   assert.equal(yw.result, null, "nobody sees anyone's guess yet");
   y1.send({ t: 'year', year: 2000 }); // a second guess is ignored
-  y2.send({ t: 'year', year: 1500 }); // clamped to the ruler
+  assert.equal(yg.players[1].dd, 2, 'two double downs each');
+  y2.send({ t: 'year', year: 1500, dd: true }); // clamped to the ruler, and doubled down
   const yr = await y1.until(m => m.phase === 'reveal' || m.phase === 'over');
   const [yg1, yg2] = yr.result.guesses, real = yr.current.year;
   assert.equal(yg1.year, 1990);
   assert.equal(yg2.year, yr.span[0], 'clamped to the start of the ruler');
-  const pts = off => [20, 15, 12, 9, 6, 6, 3, 3, 3][off] ?? 0;
+  const pts = off => [20, 16, 14, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1][off] ?? 0;
   assert.equal(yg1.pts, pts(Math.abs(1990 - real)));
   assert.equal(yr.players[0].score, yg1.pts, 'score = points');
+  const off2 = Math.abs(yg2.year - real);
+  assert.equal(yg2.dd, true);
+  assert.equal(yg2.pts, pts(off2) + (off2 === 0 ? 10 : -5), 'double down: +10 spot on, -5 otherwise');
+  assert.equal(yr.players[1].score, Math.max(0, yg2.pts), 'never below zero');
+  assert.equal(yr.players[1].dd, 1, 'one double down used');
   y1.send({ t: 'leave' });
 
   const qr = await fetch(`http://localhost:${PORT}/qr?u=${encodeURIComponent('https://x.test/?room=ABCD')}`);
