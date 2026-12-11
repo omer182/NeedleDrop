@@ -1,10 +1,23 @@
 // Smoke test: two players join, start, first player places a song, the other tries to steal, turn passes on.
 import { spawn } from 'node:child_process';
 import assert from 'node:assert';
+import { createHash } from 'node:crypto';
 
 const PORT = 3999;
-const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN: 600, FIRST: 0 }, stdio: 'ignore' });
-await new Promise(r => setTimeout(r, 500));
+// start a server and wait until it says it's listening (or fail: no guessing how long a slow machine needs)
+function serve(env) {
+  const child = spawn('node', ['server.js'], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error(`server on port ${env.PORT} did not start within 15s`)), 15000);
+    child.once('exit', code => { clearTimeout(t); rej(new Error(`server on port ${env.PORT} exited (${code}) before listening`)); });
+    child.stdout.on('data', function seen(d) {
+      if (!String(d).includes('Needle Drop on')) return;
+      clearTimeout(t); child.stdout.off('data', seen); child.stdout.resume();
+      res(child);
+    });
+  });
+}
+const srv = await serve({ PORT, COUNTDOWN: 600, FIRST: 0 });
 
 function player() { return player2(PORT); }
 // lobby: the guests tap Ready, and the host sees it before starting
@@ -21,7 +34,12 @@ function player2(port) {
     waiters.push(function w(m) { if (pred(m)) { clearTimeout(t); waiters.splice(waiters.indexOf(w), 1); res(m); } });
   });
   const send = m => ws.send(JSON.stringify(m));
-  return { ws, until, send, open: new Promise(r => (ws.onopen = r)) };
+  const open = new Promise((res, rej) => { // a socket that can't connect fails the run by name instead of hanging it
+    const t = setTimeout(() => rej(new Error(`socket to port ${port} did not open within 10s`)), 10000);
+    ws.onopen = () => { clearTimeout(t); res(); };
+    ws.onerror = () => { clearTimeout(t); rej(new Error(`socket to port ${port} failed to open`)); };
+  });
+  return { ws, until, send, open };
 }
 
 try {
@@ -81,7 +99,6 @@ try {
   assert.deepEqual(r.result.stealers, [{ name: 'Ben', ok: !r.result.ok }], 'summary lists each steal and whether it was right');
   assert.deepEqual(r.players[1].cards.map(c => c.year), r.players[1].cards.map(c => c.year).toSorted(), 'thief timeline sorted');
 
-  b.send({ t: 'next' });
   const g2 = await b.until(m => m.phase === 'guess');
   assert.equal(g2.turn, 1);
   b.send(null); b.send([1]); b.send({ t: 42 }); // junk must not break anything
@@ -112,8 +129,7 @@ try {
 
   // game over -> players vote for another round -> host starts it (WIN=1: the first card won ends the game.
   // X takes the gap before their starting card and Y steals the one after it, so one of them always wins it)
-  const srv2 = spawn('node', ['server.js'], { env: { ...process.env, PORT: PORT + 1, WIN: 1, COUNTDOWN: 0, FIRST: 0 }, stdio: 'ignore' });
-  await new Promise(r => setTimeout(r, 500));
+  const srv2 = await serve({ PORT: PORT + 1, WIN: 1, COUNTDOWN: 0, FIRST: 0 });
   const x = player2(PORT + 1), yy = player2(PORT + 1);
   await Promise.all([x.open, yy.open]);
   x.send({ t: 'join', name: 'X' });
@@ -314,6 +330,101 @@ try {
   const cs = await crowd[0].until(m => m.settings?.win === 7);
   assert.equal(cs.settings.mode, 'years', '8 players stay in Bullseye');
   for (const c of crowd) c.send({ t: 'leave' });
+
+  // ---- abuse: none of this may work, and the server must stay up ----
+  // a TV room belongs to the screen that opened it: a stranger who knows the code gets a room of their own instead
+  const own = player(), thief = player(), q1 = player(), q2 = player();
+  await Promise.all([own.open, thief.open, q1.open, q2.open]);
+  own.send({ t: 'tv' });
+  const ownl = await own.until(m => m.code);
+  assert.match(ownl.key, /^[0-9a-f]{32}$/, 'the TV gets the key to its room');
+  q1.send({ t: 'join', name: 'G1', room: ownl.code, id: 'g1', avatar: '" onload="alert(1)' });
+  const [withG1, asG1] = await Promise.all([own.until(m => m.players.length === 1), q1.until(m => m.code)]);
+  assert.equal(withG1.players[0].avatar, '', 'an icon id that is not a plain word is dropped');
+  assert.equal(asG1.key, undefined, 'phones never see the key');
+  thief.send({ t: 'tv', room: ownl.code });
+  assert.notEqual((await thief.until(m => m.code)).code, ownl.code, 'no key: not that room');
+  thief.send({ t: 'tv', room: ownl.code, key: 'f'.repeat(32) });
+  assert.notEqual((await thief.until(m => m.code && m.key)).code, ownl.code, 'wrong key: not that room');
+  const own2 = player(); // the real TV after a refresh: same room back
+  await own2.open;
+  own2.send({ t: 'tv', room: ownl.code, key: ownl.key });
+  assert.equal((await own2.until(m => m.code)).players.length, 1);
+  // a seat belongs to the phone that took it, online or not
+  q1.ws.close();
+  await own.until(m => m.players[0]?.online === false);
+  q2.send({ t: 'join', name: 'G1', room: ownl.code, id: 'someone-else' });
+  assert.match((await q2.until(m => m.error)).error, /already in this room/);
+  const q1b = player(); // the same phone, back from the lock screen
+  await q1b.open;
+  q1b.send({ t: 'join', name: 'G1', room: ownl.code, id: 'g1', avatar: 'bowie' });
+  assert.equal((await q1b.until(m => m.code)).you, 0);
+  // the host removes a player from the lobby; they can't come back, and nobody but the host can do it
+  q2.send({ t: 'join', name: 'G2', room: ownl.code, id: 'g2' });
+  await own.until(m => m.players.length === 2);
+  q2.send({ t: 'kick', name: 'G1' });
+  assert.match((await q2.until(m => m.error)).error, /Only the host/);
+  // all three waits are set up before the kick: the TV's "gone" note and its new player list can arrive in one
+  // network read, back to back, with no chance to start a second wait in between
+  const kicked = [q2.until(m => m.closed), own.until(m => m.gone), own.until(m => m.players?.length === 1)];
+  q1b.send({ t: 'kick', name: 'G2' });
+  const [told, note, after] = await Promise.all(kicked);
+  assert.equal(told.closed.host, true, 'the removed player is told');
+  assert.equal(note.gone.host, true, 'and so is everyone else');
+  assert.deepEqual(after.players.map(p => p.name), ['G1']);
+  q2.send({ t: 'join', name: 'G2 again', room: ownl.code, id: 'g2' });
+  assert.equal((await q2.until(m => m.closed)).closed.host, true, 'removed phones stay out');
+  own.send({ t: 'kick', name: 'G1' }); // the TV can remove players too
+  assert.equal((await q1b.until(m => m.closed)).closed.host, true);
+  // one room per socket: opening another lets go of the first
+  const hop = player(), look = player();
+  await Promise.all([hop.open, look.open]);
+  hop.send({ t: 'join', name: 'Hop', id: 'hop' });
+  const { code: h1 } = await hop.until(m => m.code);
+  hop.send({ t: 'join', name: 'Hop', id: 'hop' });
+  assert.notEqual((await hop.until(m => m.code && m.code !== h1)).code, h1);
+  look.send({ t: 'taken', room: h1 });
+  assert.equal((await look.until(m => m.taken)).room, null, 'the first room is gone');
+  // a flood of messages is dropped, not served
+  for (let i = 0; i < 400; i++) look.send({ t: 'ping' });
+  await new Promise(r => setTimeout(r, 300));
+  look.send({ t: 'ping' });
+  await look.until(m => m.pong);
+  // rooms are capped (per address and in total), and wrong codes run out: no filling the server, no guessing codes
+  const srv3 = await serve({ PORT: PORT + 2, MAX_ROOMS: 3, MISSES_PER_IP: 5 });
+  const many = Array.from({ length: 5 }, () => player2(PORT + 2));
+  await Promise.all(many.map(c => c.open));
+  const made = [];
+  for (let i = 0; i < 3; i++) { many[i].send({ t: 'join', name: `R${i}`, id: `r${i}` }); made.push((await many[i].until(m => m.code)).code); }
+  many[3].send({ t: 'join', name: 'R3', id: 'r3' });
+  assert.match((await many[3].until(m => m.error)).error, /Too many rooms/);
+  many[3].send({ t: 'tv' });
+  assert.match((await many[3].until(m => m.error)).error, /Too many rooms/);
+  for (let i = 0; i < 20; i++) { many[4].send({ t: 'taken', room: 'ZZZZ' }); await many[4].until(m => m.taken); } // one dead code, asked for over and over (phones left from a closed room): that's one wrong code
+  many[4].send({ t: 'taken', room: made[0] });
+  assert.equal((await many[4].until(m => m.taken)).room, made[0], 'repeating one wrong code locks nobody out');
+  for (const c of ['ZZZA', 'ZZZB', 'ZZZC', 'ZZZD', 'ZZZE']) { many[4].send({ t: 'taken', room: c }); await many[4].until(m => m.taken); } // six different ones: guessing
+  many[1].send({ t: 'leave' }); many[1].send({ t: 'join', name: 'R1', id: 'r1' });
+  const { code: live } = await many[1].until(m => m.code);
+  many[4].send({ t: 'taken', room: live });
+  assert.equal((await many[4].until(m => m.taken)).room, null, 'too many wrong codes: real ones are no longer confirmed');
+  many[4].send({ t: 'join', name: 'Guess', room: live, id: 'guess' });
+  assert.match((await many[4].until(m => m.error)).error, /Too many wrong room codes/);
+  srv3.kill();
+
+  const page = await fetch(`http://localhost:${PORT}/`, { headers: { 'accept-encoding': 'br' } });
+  const policy = page.headers.get('content-security-policy'), hash = /script-src 'sha256-([^']+)'/.exec(policy)?.[1];
+  const html = await page.text(), scripts = [...html.matchAll(/<script[^>]*>([^]*?)<\/script>/g)];
+  assert.ok(!html.includes('\r'), 'no CRLF in the page: browsers hash the script with LF line ends');
+  assert.ok(scripts.length === 1 && hash === createHash('sha256').update(scripts[0][1]).digest('base64'), 'the policy allows the one page script, by its hash');
+  assert.equal(page.headers.get('x-frame-options'), 'DENY');
+  assert.equal(page.headers.get('content-encoding'), 'br', 'the page comes compressed');
+  const cached = await fetch(`http://localhost:${PORT}/`, { headers: { "if-none-match": page.headers.get("etag") } });
+  assert.equal(cached.status, 304, "an unchanged page is not sent again");
+  const plain = await fetch(`http://localhost:${PORT}/`, { headers: { 'accept-encoding': 'identity' } });
+  assert.ok(!plain.headers.get('content-encoding') && (await plain.text()).includes('<title>Needle Drop</title>'), 'and plain for a client that takes no compression');
+  const font = await fetch(`http://localhost:${PORT}/fonts/inter-latin.woff2`);
+  assert.ok(font.headers.get('content-type') === 'font/woff2' && /immutable/.test(font.headers.get('cache-control')), 'fonts are served from here, cached for good');
 
   const qr = await fetch(`http://localhost:${PORT}/qr?u=${encodeURIComponent('https://x.test/?room=ABCD')}`);
   assert.match(await qr.text(), /^<svg/);

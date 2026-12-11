@@ -1,0 +1,4 @@
+# these are hashed (the page's CSP) or run as they are: one line ending everywhere
+index.html text eol=lf
+server.js text eol=lf
+test.js text eol=lf

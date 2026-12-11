@@ -191,6 +191,7 @@ Songs without an iTunes preview are skipped. The years come from the song lists,
 ```
 server.js       HTTP + WebSocket server: rooms, turns, steals, scoring, reactions, heartbeat, /qr
 index.html      the whole client: lobby, phone, desktop and TV views, turntable, avatars, turn summary
+fonts/          Inter and Unbounded (variable woff2, OFL), served from here instead of Google Fonts
 songs.json      international songs
 songs-rock.json rock songs (also dealt in Global and Mix)
 songs-he.json   Israeli songs, pinned to iTunes track ids

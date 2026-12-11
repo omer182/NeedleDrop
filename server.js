@@ -1,6 +1,8 @@
 import http from 'node:http';
 import os from 'node:os';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import zlib from 'node:zlib';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 
@@ -46,23 +48,80 @@ const SPAN = spanOf(POOLS.mix);
 // shown in the corner of the menu and lobby: package version + the commit the image was built from
 const VERSION = `v${JSON.parse(readFileSync(new URL('./package.json', import.meta.url))).version}${process.env.GIT_SHA ? ` · ${process.env.GIT_SHA.slice(0, 7)}` : ''}`;
 const rooms = new Map();
+// abuse limits. Generous on purpose: a whole party often shares one home IP
+const MAX_ROOMS = +process.env.MAX_ROOMS || 500; // rooms alive at once, server-wide
+const ROOMS_PER_IP = +process.env.ROOMS_PER_IP || 30, ROOMS_WINDOW = 10 * 60000; // new rooms one address may open per 10 minutes
+const SOCKETS_PER_IP = +process.env.SOCKETS_PER_IP || 80; // open connections per address
+const MISSES_PER_IP = +process.env.MISSES_PER_IP || 150, MISS_WINDOW = 60000; // different wrong room codes per address per minute (no guessing codes)
+const MSG_RATE = 30, MSG_BURST = 90; // messages per second per socket, and how many may come at once
+const AVATAR = /^[a-z0-9_-]{1,20}$/; // icon ids are plain words: anything else is dropped (it ends up in every screen's HTML)
+// per address: open sockets, when it opened rooms, when it asked for rooms that don't exist
+const ips = new Map();
+const ipInfo = ip => ips.get(ip) ?? ips.set(ip, { socks: 0, rooms: [], misses: new Map() }).get(ip);
+// behind the Cloudflare tunnel every socket comes from the proxy: Cloudflare's header has the real address
+const ipOf = req => String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '');
+// a wrong room code (pass it as `code`) counts against the address. True once it has had too many: then codes aren't
+// looked up at all. Different codes are counted, not tries: someone guessing varies the code, while phones left over
+// from a room that closed keep asking for the same one (a whole house of them, behind one address)
+function missed(ip, code) {
+  const st = ipInfo(ip), now = Date.now();
+  for (const [c, at] of st.misses) if (now - at >= MISS_WINDOW) st.misses.delete(c);
+  if (code !== undefined) st.misses.set(String(code).slice(0, 8), now);
+  return st.misses.size > MISSES_PER_IP;
+}
+const sameKey = (a, b) => {
+  if (typeof a !== 'string') return false;
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
 const DRUMROLL = readFileSync(new URL('./drumroll.mp3', import.meta.url));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// the page is one file with one inline script: the policy names that script by its hash, so nothing injected
+// into the page (an inline handler, another script tag) can run. CSP=off turns the policy off (the other headers stay).
+// The page is the same bytes for everyone until the next deploy, so it is compressed once here (brotli at full
+// strength, far smaller than what a proxy does on the fly) and carries an ETag: a return visit costs one empty 304.
+const INDEX = readFileSync(new URL('./index.html', import.meta.url), 'utf8').replace('__VERSION__', VERSION)
+  .replace(/\r\n?/g, '\n'); // a Windows checkout has CRLF; browsers hash the script as they parse it, with LF
+const sha =(s, enc) => createHash('sha256').update(s).digest(enc);
+const brotli = quality => ({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality } });
+const PAGE = { raw: Buffer.from(INDEX), br: zlib.brotliCompressSync(INDEX, brotli(5)),
+  gzip: zlib.gzipSync(INDEX, { level: 9 }), etag: `"${sha(INDEX, 'base64url').slice(0, 22)}"` };
+zlib.brotliCompress(INDEX, brotli(11), (err, best) => { if (!err) PAGE.br = best; }); // full strength takes ~0.3s: off the main thread, so startup doesn't wait
+const FONTS = new Map(readdirSync(new URL('./fonts/', import.meta.url)).filter(f => f.endsWith('.woff2'))
+  .map(f => [`/fonts/${f}`, readFileSync(new URL(`./fonts/${f}`, import.meta.url))])); // a changed font gets a new file name: these are cached for a year
+const SAFE_HEADERS = { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' };
+const CSP = [
+  "default-src 'none'", `script-src 'sha256-${sha(/<script>([^]*?)<\/script>/.exec(INDEX)[1], 'base64')}' blob:`, 'worker-src blob:', // blob: = the scratch deck's audio worklet
+  "style-src 'unsafe-inline'", "font-src 'self'",
+  "img-src 'self' data: https:", "media-src 'self' data: blob: https:", "connect-src 'self' ws: wss: https: blob: data:",
+  "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'",
+].join('; ');
+
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
+  let url;
+  try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
   if (url.pathname === '/qr') { // QR for the TV lobby: /qr?u=<invite link>
     const u = url.searchParams.get('u') ?? '';
     if (!/^https?:\/\//.test(u) || u.length > 300) { res.writeHead(400); return res.end(); }
-    res.writeHead(200, { 'content-type': 'image/svg+xml' });
+    res.writeHead(200, { 'content-type': 'image/svg+xml', ...SAFE_HEADERS, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" });
     return res.end(await QRCode.toString(u, { type: 'svg', margin: 2 }));
   }
   if (url.pathname === '/drumroll.mp3') { // match point drumroll (BigSoundBank, royalty free)
-    res.writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=86400' });
+    res.writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=86400', ...SAFE_HEADERS });
     return res.end(DRUMROLL);
   }
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(readFileSync(new URL('./index.html', import.meta.url), 'utf8').replace('__VERSION__', VERSION));
+  if (FONTS.has(url.pathname)) {
+    res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=31536000, immutable', ...SAFE_HEADERS });
+    return res.end(FONTS.get(url.pathname));
+  }
+  // no-cache = keep a copy but ask before using it, so a deploy shows up on the next visit
+  const head = { 'cache-control': 'no-cache', etag: PAGE.etag, vary: 'accept-encoding', ...SAFE_HEADERS,
+    ...(process.env.CSP === 'off' ? {} : { 'content-security-policy': CSP }) };
+  if ((req.headers['if-none-match'] ?? '').includes(PAGE.etag)) { res.writeHead(304, head); return res.end(); } // includes: a proxy may have made it W/"…"
+  const accepts = req.headers['accept-encoding'] ?? '', enc = /\bbr\b/.test(accepts) ? 'br' : /\bgzip\b/.test(accepts) ? 'gzip' : null;
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...head, ...(enc ? { 'content-encoding': enc } : {}) });
+  res.end(PAGE[enc ?? 'raw']);
 });
 const wss = new WebSocketServer({ server, maxPayload: 4096 }); // game messages are tiny
 
@@ -125,7 +184,12 @@ function applySettings(room, m) {
   if (MODES.includes(m.mode) && room.players.length <= MAX_PLAYERS[m.mode]) room.settings.mode = m.mode; // can't squeeze 8 players into Timeline
 }
 
-function newRoom() {
+// null = no room for you: the server is full, or this address has opened too many lately
+function newRoom(ip) {
+  const st = ipInfo(ip), now = Date.now();
+  st.rooms = st.rooms.filter(t => now - t < ROOMS_WINDOW);
+  if (rooms.size >= MAX_ROOMS || st.rooms.length >= ROOMS_PER_IP) return null;
+  st.rooms.push(now);
   let code;
   do code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[(Math.random() * 24) | 0]).join('');
   while (rooms.has(code));
@@ -151,10 +215,12 @@ function broadcast(room) {
   const win = isYears(room) ? room.settings.target : room.settings.win;
   const msg = { code, phase, turn, win, mode: room.settings.mode, span: room.span ?? SPAN, settings: room.settings, players, current: cur, result, guess, steals, stealLeft, placeLeft, revealLeft, startLeft, suspenseLeft, matchPoint, tv: !!room.screens };
   room.players.forEach((p, you) => p.ws.readyState === 1 && p.ws.send(JSON.stringify({ ...msg, you })));
-  for (const s of room.screens ?? []) if (s.readyState === 1) s.send(JSON.stringify({ ...msg, you: -1 })); // TV = watcher, not a player
+  // TV = watcher, not a player. It also gets the room's key: only a screen that has it may come back to this room
+  for (const s of room.screens ?? []) if (s.readyState === 1) s.send(JSON.stringify({ ...msg, you: -1, key: room.tvKey }));
 }
 
-// someone leaves (or is removed for being offline too long): fix up the turn and carry on without them
+// someone leaves (or is removed: `kicked` is true for offline too long, 'host' for removed by the host):
+// fix up the turn and carry on without them
 function removePlayer(r, leaver, kicked) {
   const i = r.players.indexOf(leaver), wasTurn = i === r.turn;
   if (i < 0) return;
@@ -162,7 +228,7 @@ function removePlayer(r, leaver, kicked) {
   r.votes?.delete(leaver); r.acted?.delete(leaver);
   if (kicked) {
     (r.kicked ??= new Set()).add(leaver.id); // if their phone comes back, it's told why it's out
-    const msg = JSON.stringify({ gone: { name: leaver.name, avatar: leaver.avatar } });
+    const msg = JSON.stringify({ gone: { name: leaver.name, avatar: leaver.avatar, host: kicked === 'host' } });
     for (const ws of [...r.players.map(p => p.ws), ...(r.screens ?? [])]) if (ws.readyState === 1) ws.send(msg);
   }
   // the host walked out: the room closes for everyone. In TV mode the TV owns the room, and a host who just
@@ -194,6 +260,17 @@ function closeRoom(r, closed) {
   for (const ws of [...r.players.map(p => p.ws), ...(r.screens ?? [])]) if (ws.readyState === 1) ws.send(msg);
   r.players = [];
   r.screens?.clear();
+}
+
+// the host (or the TV) removes a player between games: they're told, and neither that phone nor (unless it's the
+// host's own address: a house party shares one) that address gets back into this room
+function kick(room, name, by, byIp) {
+  const p = room.players.find(p => p.name === name);
+  if (!p || p === by) return;
+  if (p.id) (room.banned ??= new Set()).add(p.id);
+  if (p.ip && p.ip !== byIp) (room.bannedIps ??= new Set()).add(p.ip);
+  if (p.ws.readyState === 1) p.ws.send(JSON.stringify({ closed: { kicked: true, host: true } }));
+  removePlayer(room, p, 'host');
 }
 
 const online = p => p.ws.readyState === 1;
@@ -396,16 +473,37 @@ setInterval(() => {
     if (anyone) room.emptySince = null;
     else if (now - (room.emptySince ??= now) > FORGET_AFTER) closeRoom(room, { by: 'Nobody' });
   }
+  for (const [ip, st] of ips) if (!st.socks && !st.rooms.some(t => now - t < ROOMS_WINDOW) && ![...st.misses.values()].some(t => now - t < MISS_WINDOW)) ips.delete(ip);
 }, 5000);
 
-wss.on('connection', ws => {
+wss.on('connection', (ws, req) => {
   let room, me, screen = false;
+  const ip = ipOf(req), ipSt = ipInfo(ip);
+  ipSt.socks++;
+  ws.on('close', () => ipSt.socks--);
+  if (ipSt.socks > SOCKETS_PER_IP) return ws.close(1013, 'Too many connections');
+  let budget = MSG_BURST, budgetAt = Date.now(), dropped = 0;
+  // one room per socket: before it opens or joins another, it lets go of the one it has (so rooms can't pile up)
+  const detach = () => {
+    const r = room, p = me, wasScreen = screen;
+    room = me = null; screen = false;
+    if (!r || !rooms.has(r.code)) return;
+    if (wasScreen) {
+      r.screens?.delete(ws);
+      if (!r.players.length && ![...r.screens ?? []].some(s => s.readyState === 1)) closeRoom(r, { by: 'The TV', tv: true });
+    } else if (p && p.ws === ws && r.players.includes(p)) removePlayer(r, p, false);
+  };
   ws.alive = true;
   ws.on('pong', () => (ws.alive = true));
   ws.on('error', () => {}); // a broken socket just closes; 'close' below cleans up
   const err = error => ws.readyState === 1 && ws.send(JSON.stringify({ error }));
 
   ws.on('message', raw => {
+    // a phone sends a few messages a second at most: a flood is dropped, and a socket that keeps flooding is cut
+    const now = Date.now();
+    budget = Math.min(MSG_BURST, budget + (now - budgetAt) * MSG_RATE / 1000); budgetAt = now;
+    if (budget < 1) { if (++dropped > 500) ws.terminate(); return; }
+    budget--;
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== 'object') return;
@@ -414,12 +512,20 @@ wss.on('connection', ws => {
 
     // TV mode: a big screen hosts the room and plays the music; phones join as players/remotes.
     // A refreshed TV passes its old code and gets the same room back.
+    // Only with the key that room gave its TV: without it anyone who guessed a code could take a room over.
     if (m.t === 'tv') {
-      const old = rooms.get(String(m.room ?? '').toUpperCase());
-      room = old ?? newRoom();
-      if (!old && m.settings && typeof m.settings === 'object') applySettings(room, m.settings); // picked on the TV before its lobby
-      (room.screens ??= new Set()).add(ws);
-      me = null; screen = true;
+      const asked = rooms.get(String(m.room ?? '').toUpperCase());
+      const old = asked?.tvKey && sameKey(m.key, asked.tvKey) ? asked : null;
+      if (old && screen && room === old) return broadcast(room);
+      detach();
+      const r = old ?? newRoom(ip);
+      if (!r) return err('Too many rooms right now. Try again in a few minutes');
+      if (!old) {
+        r.tvKey = randomBytes(16).toString('hex');
+        if (m.settings && typeof m.settings === 'object') applySettings(r, m.settings); // picked on the TV before its lobby
+      }
+      (r.screens ??= new Set()).add(ws);
+      room = r; me = null; screen = true;
       return broadcast(room);
     }
     // a TV room's rules are set on the TV (it's the host screen), between games
@@ -427,16 +533,20 @@ wss.on('connection', ws => {
       applySettings(room, m);
       return broadcast(room);
     }
+    if (screen && m.t === 'kick' && room && (room.phase === 'lobby' || room.phase === 'over')) return kick(room, String(m.name ?? ''), null, ip);
     if (screen && m.t === 'leave') { // the TV leaving ends the party
-      room.screens.delete(ws);
-      closeRoom(room, { by: 'The TV', tv: true });
-      room = null;
-      return;
+      const r = room;
+      room = null; screen = false;
+      if (!r || !rooms.has(r.code)) return;
+      r.screens.delete(ws);
+      return closeRoom(r, { by: 'The TV', tv: true });
     }
 
     // the join form asks which icons a room already has, so it can grey them out
     if (m.t === 'taken') {
-      const r = rooms.get(String(m.room ?? '').toUpperCase());
+      const code = String(m.room ?? '').toUpperCase(), locked = missed(ip);
+      const r = locked ? null : rooms.get(code);
+      if (!r && !locked) missed(ip, code); // while locked out nothing is looked up, so nothing counts as wrong either
       return ws.send(JSON.stringify({ taken: r ? takenIcons(r) : [], room: r?.code ?? null }));
     }
 
@@ -444,24 +554,30 @@ wss.on('connection', ws => {
       const name = String(m.name ?? '').trim().slice(0, 20);
       const code = String(m.room ?? '').trim().toUpperCase();
       if (!name) return err('Pick a name');
-      const r = code ? rooms.get(code) : newRoom();
-      if (!r) return err(`No room ${code}`);
+      if (code && missed(ip)) return err('Too many wrong room codes. Wait a minute and try again');
+      // already sitting in that room under that name: just a refresh. Anything else: leave the old seat first
+      if (!(me && room?.code === code && me.name === name && room.players.includes(me))) detach();
+      const r = code ? rooms.get(code) : newRoom(ip);
+      if (!r && !code) return err('Too many rooms right now. Try again in a few minutes');
+      if (!r) { missed(ip, code); return err(`No room ${code}`); }
       if (!code && m.settings && typeof m.settings === 'object') applySettings(r, m.settings); // host picked mode + rules before creating the room
       // same name + same device = same player (phones drop sockets on lock screen, so rejoining takes the seat back).
-      // A different device may take an offline seat (switched phones), but not one that's in use.
-      const id = String(m.id ?? '');
-      let avatar = String(m.avatar ?? '').slice(0, 20); // sprite id, drawn by the client
+      // Another device never gets the seat, in use or not: a name is public, the device id isn't.
+      const id = String(m.id ?? '').slice(0, 64);
+      let avatar = String(m.avatar ?? ''); // sprite id, drawn by the client
+      if (!AVATAR.test(avatar)) avatar = '';
       let p = r.players.find(p => p.name === name);
-      if (p && p.id !== id && p.ws.readyState === 1) return err(`"${name}" is already in this room. Pick another name`);
+      if (p && p.id !== id) return err(`"${name}" is already in this room. Pick another name`);
       if (avatar && takenIcons(r, p).includes(avatar)) { // someone else has this icon: a returning player keeps theirs, a new one picks again
         if (p) avatar = p.avatar;
         else return ws.send(JSON.stringify({ error: 'Someone in this room already has that icon. Pick another one', taken: takenIcons(r) }));
       }
-      if (p) Object.assign(p, { ws, id, avatar });
+      if (p) Object.assign(p, { ws, id, avatar, ip });
+      else if ((id && r.banned?.has(id)) || r.bannedIps?.has(ip)) return ws.send(JSON.stringify({ closed: { kicked: true, host: true } })); // the host removed them
       else if (r.kicked?.has(id) && r.phase !== 'lobby') return ws.send(JSON.stringify({ closed: { kicked: true } }));
       else if (r.phase !== 'lobby') return err('Game already started');
       else if (r.players.length >= MAX_PLAYERS[r.settings.mode]) return err(`Room ${r.code} is full (${MAX_PLAYERS[r.settings.mode]} players max)`);
-      else r.players.push(p = { name, id, avatar, ws, cards: [] });
+      else r.players.push(p = { name, id, avatar, ws, ip, cards: [] });
       room = r;
       me = p;
       screen = false; // a socket that was a TV and now joins as a player is just a player
@@ -475,6 +591,12 @@ wss.on('connection', ws => {
       if (room.players[0] !== me) return err('Only the host can change the rules');
       applySettings(room, m);
       return broadcast(room);
+    }
+
+    // the host takes someone out of the room between games (a stranger who found the code, a phone that won't get ready)
+    if (m.t === 'kick' && (room.phase === 'lobby' || room.phase === 'over')) {
+      if (room.players[0] !== me) return err('Only the host can remove a player');
+      return kick(room, String(m.name ?? ''), me, ip);
     }
 
     // lobby: each player taps Ready; the host (always ready) can start once everyone still here is
@@ -550,8 +672,6 @@ wss.on('connection', ws => {
       room.votes.add(me);
       broadcast(room);
     }
-
-    if (m.t === 'next' && room.phase === 'reveal') advance(room); // older clients; the round now moves on by itself
 
     if (m.t === 'leave') {
       const r = room, leaver = me;
