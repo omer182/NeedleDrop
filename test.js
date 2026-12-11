@@ -486,6 +486,77 @@ try {
   assert.match((await many[4].until(m => m.error)).error, /Too many wrong room codes/);
   srv3.kill();
 
+  { // daily challenge (own block: its names don't clash with the party tests)
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // daily challenge: same 10 songs for everyone today, one try per phone, the server keeps the answers until you guess
+  const { mkdtempSync, rmSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
+  const dataDir = mkdtempSync(join(tmpdir(), 'nd-daily-'));
+  const dailyEnv = { PORT: PORT + 5, DATA_DIR: dataDir, DAILY_TEST: '1', DAILY_GUESS_MS: 2500, DAILY_GRACE_MS: 200 };
+  let srv5 = await serve(dailyEnv);
+  const D = `http://localhost:${PORT + 5}/api/daily`, DAY = '2030-01-01';
+  const dget = (id, date = DAY) => fetch(`${D}?id=${id}`, { headers: { 'x-daily-date': date } }).then(r => r.json());
+  const dpost = (path, body, date = DAY) => fetch(`${D}/${path}`, { method: 'POST', headers: { 'x-daily-date': date }, body: JSON.stringify(body) })
+    .then(async r => ({ status: r.status, ...(await r.json()) }));
+  const fresh = await dget('anna1');
+  assert.ok(fresh.on && fresh.state === 'new' && fresh.songs === 10 && fresh.nextIn > 0, 'nobody has played yet');
+  assert.equal((await dpost('start', { id: 'anna1', name: ' ' })).error, 'Pick a name');
+  let ds = await dpost('start', { id: 'anna1', name: 'Anna', avatar: 'cat' });
+  assert.ok(ds.state === 'play' && ds.song.n === 0 && ds.song.preview.startsWith('https://') && ds.song.left > 2000, 'the first song starts right away');
+  assert.ok(!('year' in ds.song) && !ds.last, 'and its year stays on the server');
+  // Anna: song 0 a guess, then let song 1 run out of time, then guess the rest (one double down)
+  const answers = [];
+  ds = await dpost('guess', { id: 'anna1', year: 1985 });
+  answers.push(ds.last.year);
+  assert.ok(ds.last.n === 0 && ds.last.title && ds.last.guess === 1985 && ds.song === null && ds.me.n === 1, 'after a guess: the answer, and the next song waits');
+  ds = await dpost('next', { id: 'anna1' });
+  assert.equal(ds.song.n, 1);
+  const again = await dget('anna1'); // a refresh mid-song: same song, clock still running
+  assert.ok(again.song.n === 1 && again.song.left <= ds.song.left, 'a refresh carries on with the same song');
+  await sleep(2900);
+  ds = await dget('anna1');
+  assert.ok(ds.song === null && ds.last.n === 1 && ds.last.guess === null && ds.last.pts === 0 && ds.me.dd === 2, 'out of time: no points, no double down spent');
+  answers.push(ds.last.year);
+  assert.equal((await dpost('guess', { id: 'anna1', year: 1990 })).last.n, 1, 'a guess after the clock ran out changes nothing');
+  for (let n = 2; n < 10; n++) {
+    await dpost('next', { id: 'anna1' });
+    ds = await dpost('guess', { id: 'anna1', year: 1980, dd: n === 2 });
+    answers.push(ds.last.year);
+  }
+  assert.ok(ds.state === 'done' && ds.rank === 1 && ds.players === 1 && ds.history.length === 10 && ds.rows[0].marks.length === 10, 'Anna is done and first');
+  const annaPts = ds.me.points;
+  const restart = await dpost('start', { id: 'anna1', name: 'Anna again' });
+  assert.ok(restart.state === 'done' && restart.me.name === 'Anna' && restart.me.points === annaPts, 'one try a day: starting again just shows the result');
+  // Ben plays the same songs and nails every year: he sees Anna's guesses as dots, and goes above her
+  ds = await dpost('start', { id: 'ben22', name: 'Ben', avatar: 'dog' });
+  for (let n = 0; n < 10; n++) {
+    if (n) await dpost('next', { id: 'ben22' });
+    ds = await dpost('guess', { id: 'ben22', year: answers[n], dd: n < 2 });
+    assert.equal(ds.last.year, answers[n], 'everyone gets the same songs');
+    if (n === 0) assert.deepEqual(ds.last.crowd, [1985], "earlier players' guesses show on the ruler");
+  }
+  assert.ok(ds.rank === 1 && ds.players === 2 && ds.rows.map(r => r.name).join() === 'Ben,Anna' && ds.rows[0].marks.every(m => m === 'bull'), 'the leaderboard ranks by points');
+  assert.equal(ds.me.points, 2 * 30 + 8 * 25, 'spot on is 25, doubled 30');
+  assert.ok(!JSON.stringify(ds.rows).includes('anna1'), 'device ids stay private');
+  // a third phone from the same address may play; a fourth may not
+  assert.equal((await dpost('start', { id: 'cleo3', name: 'Cleo' })).state, 'play');
+  const fourth = await dpost('start', { id: 'dan44', name: 'Dan' });
+  assert.ok(fourth.status === 429 && /Too many tries/.test(fourth.error), 'a few tries per address a day');
+  // the days are saved: a restart keeps today's songs and results
+  srv5.kill();
+  srv5 = await serve(dailyEnv);
+  const back = await dget('anna1');
+  assert.ok(back.state === 'done' && back.me.points === annaPts && back.players === 2, 'results survive a restart');
+  // a new day: new songs (none from yesterday), and everyone may play again
+  const tomorrow = await dpost('start', { id: 'anna1', name: 'Anna' }, '2030-01-02');
+  assert.equal(tomorrow.state, 'play', 'a new day, a new try');
+  const day1 = JSON.parse((await import('node:fs')).readFileSync(join(dataDir, 'daily', `${DAY}.json`), 'utf8'));
+  const day2 = JSON.parse((await import('node:fs')).readFileSync(join(dataDir, 'daily', '2030-01-02.json'), 'utf8'));
+  assert.ok(!day2.songs.some(s => day1.songs.some(o => o.title === s.title && o.artist === s.artist)), "yesterday's songs aren't picked again");
+  assert.equal(new Set(day2.songs.map(s => s.artist)).size, 10, 'one song per artist');
+  srv5.kill();
+  rmSync(dataDir, { recursive: true, force: true });
+  }
+
   const page = await fetch(`http://localhost:${PORT}/`, { headers: { 'accept-encoding': 'br' } });
   const policy = page.headers.get('content-security-policy'), hash = /script-src 'sha256-([^']+)'/.exec(policy)?.[1];
   const html = await page.text(), scripts = [...html.matchAll(/<script[^>]*>([^]*?)<\/script>/g)];

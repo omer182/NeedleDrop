@@ -607,6 +607,40 @@
   .go { margin-left: auto; color: #5ec8ff; transition: translate .15s; } .go .ic { height: 14px; }
   .tvcta:hover .go { translate: 4px 0; }
   .qr { text-align: center; margin-top: 20px; }
+  /* Daily challenge: its menu card, the crowd's guesses on the reveal ruler, and the results page */
+  .dcta { background: linear-gradient(#1b1729, #1b1729) padding-box, linear-gradient(135deg, var(--gold), var(--accent)) border-box; box-shadow: 0 12px 30px -14px var(--accent); }
+  .dcta:hover { box-shadow: 0 16px 36px -12px var(--accent); }
+  .dcta .tvic { background: linear-gradient(135deg, rgba(255,200,87,.3), rgba(255,77,141,.3)); } .dcta .go { color: var(--gold); }
+  .dcta small b { display: inline; font: inherit; color: var(--ink); font-weight: 800; }
+  body.daily .everyone, body.daily .yreacts { display: none !important; }
+  .yr-ruler .crowd { position: absolute; bottom: 28px; width: 8px; translate: -50% 0; height: calc(4px + var(--n) * 8px); max-height: 64px; border-radius: 4px 4px 1px 1px;
+    background: linear-gradient(#5ec8ff, rgba(94,200,255,.35)); box-shadow: 0 0 10px rgba(94,200,255,.45); animation: fadein .6s .9s backwards; }
+  .yr-ruler .crowdkey { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font: 700 11px Inter, sans-serif; color: var(--dim); }
+  .yr-ruler .crowdkey i { display: inline-block; width: 7px; height: 11px; border-radius: 3px; background: #5ec8ff; margin-right: 5px; vertical-align: -1px; }
+  #dres { text-align: center; }
+  .dhead { font: 800 13px Inter, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: 8px 0 0; }
+  .dscore { font: 800 64px/1 var(--display); letter-spacing: -.03em; margin-top: 6px; background: linear-gradient(135deg, var(--gold), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .dscore small { display: block; font: 700 13px Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); -webkit-text-fill-color: var(--dim); }
+  .drank { font: 700 16px Inter, sans-serif; margin: 10px 0 18px; } .drank b { color: var(--gold); }
+  .dboard { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .drow { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); }
+  .drow.me { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset, 0 8px 24px -14px var(--accent); }
+  .drow.gap { margin-top: 6px; }
+  .drow .place { flex: none; width: 26px; font: 800 15px var(--display); color: var(--dim); text-align: center; } .drow .place.p1 { color: var(--gold); }
+  .drow img { flex: none; width: 30px; height: 30px; }
+  .drow .nm { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drow .pts { flex: none; font: 800 17px var(--display); min-width: 40px; text-align: right; }
+  .marks { display: flex; gap: 3px; flex: none; } .marks i { width: 8px; height: 8px; border-radius: 2px; background: #554e66; }
+  .marks i.bull { background: var(--gold); box-shadow: 0 0 6px var(--gold); } .marks i.close { background: var(--ok); } .marks i.near { background: #f5b942; opacity: .75; } .marks i.far { background: var(--bad); opacity: .8; }
+  @media (max-width: 400px) { .drow { gap: 8px; padding: 8px 10px; } .marks { gap: 2px; } .marks i { width: 6px; height: 6px; } .drow img { width: 26px; height: 26px; } .drow .place { width: 20px; } }
+  .dmine { margin: 16px 0 4px; text-align: left; } .dmine summary { cursor: pointer; font-weight: 700; color: var(--dim); text-align: center; list-style: none; }
+  .dmine summary::after { content: ' ▾'; } .dmine[open] summary::after { content: ' ▴'; }
+  .dsong { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+  .dsong .cv { flex: none; width: 38px; height: 38px; border-radius: 8px; background: #2a2440 center / cover; }
+  .dsong .tt { flex: 1; min-width: 0; } .dsong .tt b, .dsong .tt small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dsong .tt small { color: var(--dim); font-size: 12px; }
+  .dsong .yy { flex: none; text-align: right; font-size: 12px; color: var(--dim); } .dsong .yy b { display: block; font: 800 15px var(--display); color: var(--ink); }
+  .dnext { color: var(--dim); font-size: 13px; font-weight: 600; margin: 14px 0 0; }
+  #dShare { margin-top: 18px; }
   .qr img { width: 220px; aspect-ratio: 1; border-radius: 18px; background: #fff; padding: 8px; box-shadow: 0 0 60px -10px var(--accent2); }
   .qr p { color: var(--dim); font-weight: 600; margin: 10px 0 0; }
   .tv-note { display: none; }
@@ -984,6 +1018,7 @@
       <button class="btn" id="hostBtn">Host a game</button>
       <button class="btn ghost" id="joinMenuBtn" style="margin-top:12px">Join a game</button>
       <button class="tvcta" id="tvBtn"><span class="tvic" id="tvIc"></span><span><b>TV mode</b><small>Big screen plays the music, phones are the remotes</small></span><span class="go" id="tvGo"></span></button>
+      <button class="tvcta dcta hidden" id="dailyBtn"><span class="tvic" id="dailyIc"></span><span><b>Daily challenge</b><small id="dailySub">10 songs, the same for everyone today</small></span><span class="go" id="dailyGo"></span></button>
       <p class="credit">Built by Rio · <a href="https://ko-fi.com/riothefirst" target="_blank" rel="noopener noreferrer">☕ Support</a></p>
     </div>
     <div id="setup" class="hidden">
@@ -993,6 +1028,7 @@
       <button class="btn" id="setupNext">Next</button>
       <button class="back" id="setupBack" data-ic="arrowL">Back</button>
     </div>
+    <div id="dres" class="hidden"></div>
     <div id="form" class="hidden">
       <p class="tag" id="formTag"></p>
       <input class="field code-in" id="code" placeholder="ABCD" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false">
@@ -1098,6 +1134,7 @@
   <button class="btn steal hidden" id="stealBtn"></button>
   <button class="btn ghost dd hidden" id="ddBtn"></button>
   <button class="btn hidden" id="lockBtn">Lock it in</button>
+  <button class="btn hidden" id="nextBtn"></button>
 </div>
 
 <script>
@@ -1431,6 +1468,7 @@
     for (const id of ['join', 'lobby']) if (document.getElementById(id) !== sec) document.getElementById(id).style.zoom = '';
     if (!sec) return;
     sec.style.zoom = '';
+    if (!document.getElementById('dres').classList.contains('hidden')) return; // the daily leaderboard scrolls: shrinking a long list makes it unreadable
     let z = 1;
     for (let k = 0; k < 5; k++) {
       const over = document.documentElement.scrollHeight - H, h = sec.getBoundingClientRect().height;
@@ -1447,7 +1485,7 @@
   visualViewport?.addEventListener('resize', () => requestAnimationFrame(fitPage));
   // sends wait in a short queue while the socket is (re)connecting, instead of throwing
   let outbox = [];
-  const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); else outbox = [...outbox.slice(-4), m]; };
+  const send = m => { if (state?.daily) return dailySend(m); if (ws?.readyState === 1) ws.send(JSON.stringify(m)); else outbox = [...outbox.slice(-4), m]; };
 
   // audio lives off-DOM; the record is the play button
   const audio = new Audio();
@@ -1661,7 +1699,7 @@
       $('conn').classList.add('hidden');
       const queued = outbox; outbox = [];
       if (localStorage.tvRoom) send({ t: 'tv', room: localStorage.tvRoom, key: localStorage.tvKey }); // refreshed TV gets its room back
-      else {
+      else if (!state?.daily) {
         const s = session();
         const room = roomParam ?? s?.room;
         if (s?.name && room && room !== noRoom) join(s.name, room);
@@ -1673,6 +1711,7 @@
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
       if (m.pong) return;
+      if (state?.daily) return; // playing the daily challenge: nothing from rooms
       if (m.revealLeft) m.revealAt = Date.now() + m.revealLeft; // the summary times its fade-out off this
       if (m.react) return flyReact(m.react);
       if (m.taken) { takenIcons = new Set(m.taken); checking(false); if (!state) drawAvatars(); if (roomParam && m.room === null && !m.locked && !m.error) deadInvite(); if (!m.error) return; }
@@ -1708,7 +1747,7 @@
       applyState(m);
     };
     ws.onclose = () => {
-      if (state) $('conn').classList.remove('hidden');
+      if (state && !state.daily) $('conn').classList.remove('hidden');
       setTimeout(() => ws.readyState > 1 && connect(), 1000); // unless something already reconnected
     };
   }
@@ -1740,9 +1779,9 @@
       render();
   }
   // heartbeat: ping every 10s. 25s of silence means the socket died quietly (phone slept, wifi hopped): drop it and reconnect.
-  const reconnect = () => { ws.onclose = null; try { ws.close(); } catch {} if (state) $('conn').classList.remove('hidden'); connect(); };
+  const reconnect = () => { ws.onclose = null; try { ws.close(); } catch {} if (state && !state.daily) $('conn').classList.remove('hidden'); connect(); };
   let lastPing = 0;
-  const inGame = () => !!state && !['lobby', 'over'].includes(state.phase);
+  const inGame = () => !!state && !state.daily && !['lobby', 'over'].includes(state.phase);
   setInterval(() => {
     if (ws.readyState === 1 && Date.now() - lastPing >= (inGame() ? 4000 : 10000)) { lastPing = Date.now(); send({ t: 'ping' }); }
     if (Date.now() - lastMsg > (inGame() ? 9000 : 25000)) reconnect();
@@ -1764,6 +1803,7 @@
   // the server lately, start a fresh one right away instead of waiting for the heartbeat
   const wake = () => {
     if (document.visibilityState !== 'visible') return;
+    if (state?.daily) dailyApi().then(d => state?.daily && !d.error && applyDaily(d)).catch(() => {}); // the clock ran on while the phone slept
     if (ws.readyState > 1 || Date.now() - lastMsg > 12000) reconnect();
     else if (ws.readyState === 1) send({ t: 'ping' });
   };
@@ -1781,6 +1821,11 @@
     // the steal window ends as soon as everyone who can steal has stolen or passed: say who that still is
     const waitingOn = () => state.players.filter((p, i) => i !== state.turn && i !== state.you && !p.acted && p.tokens > 0 && p.online !== false).map(p => esc(p.name)).join(', ');
     const psecs = Math.max(0, Math.ceil((placeDeadline - Date.now()) / 1000));
+    if (state.daily) { // solo: just you and the clock
+      const g = result?.guesses?.[0];
+      return phase === 'guess' ? (me.acted ? 'Locked in…' : `What year is this song from? · ${psecs}s`)
+        : !g || g.year == null ? `Out of time ${icon('cross')}` : g.off === 0 ? `Spot on! ${icon('check')}` : `${g.off} year${g.off > 1 ? 's' : ''} off`;
+    }
     if (state.mode === 'years') {
       const g = result?.guesses ?? [], best = Math.min(...g.map(x => x.off ?? 99)), top = g.filter(x => x.off === best).map(x => esc(x.name)).join(' & ');
       return {
@@ -1881,7 +1926,7 @@
     const placing = mine && phase === 'guess';
     const revealed = current?.year != null;
 
-    $('roomTag').innerHTML = `<span class="rw">ROOM </span>${code}`;
+    $('roomTag').innerHTML = state.daily ? `<span class="rw">SONG </span>${turn + 1}/${win} · ${me.score} pts` : `<span class="rw">ROOM </span>${code}`;
 
     // song: it plays on every phone, whoever's turn it is. With a TV in the room only the TV plays it.
     if (!current || (state.tv && !tvMode)) { nextSrc = null; fadeOut(); stopScratch(); $('tvSound').classList.add('hidden'); }
@@ -2399,13 +2444,20 @@
   function revealRuler() {
     const { result: r, players, you } = state, y = r.year, me = players[you];
     const gs = r.guesses.filter(g => g.year != null).toSorted((a, b) => a.year - b.year);
-    let lo = Math.min(y, ...gs.map(g => g.year)), hi = Math.max(y, ...gs.map(g => g.year));
+    const near = (r.crowd ?? []).filter(c => Math.abs(c - y) <= 15); // daily: the crowd's guesses widen the ruler a little, not all the way
+    let lo = Math.min(y, ...gs.map(g => g.year), ...near), hi = Math.max(y, ...gs.map(g => g.year), ...near);
     const pad = Math.max(2, Math.ceil((14 - (hi - lo)) / 2));
     lo -= pad; hi += pad;
     const pct = v => ((v - lo) / (hi - lo) * 100).toFixed(2);
     const span = hi - lo, lab = span > 40 ? 10 : 5, tick = span > 40 ? 5 : 1;
     let h = '<i class="base"></i>';
     for (let t = Math.ceil(lo / tick) * tick; t <= hi; t += tick) h += `<i class="tk ${t % lab ? '' : 'lb'}" style="left:${pct(t)}%">${t % lab ? '' : `<b>${t}</b>`}</i>`;
+    if (r.crowd?.length) { // daily: how everyone who played before you guessed this song, as bars on the ruler (no names)
+      const per = new Map();
+      for (const c of r.crowd) if (c >= lo && c <= hi) per.set(c, (per.get(c) ?? 0) + 1);
+      for (const [c, k] of per) h += `<i class="crowd" style="left:${pct(c)}%;--n:${k}"></i>`;
+      h += `<span class="crowdkey"><i></i>${r.crowd.length} ${r.crowd.length === 1 ? 'player' : 'players'} before you</span>`;
+    }
     h += `<div class="truth" style="left:${pct(y)}%"><b>${y}</b></div>`;
     // same year = one pin with their faces side by side; pins that would overlap (close years) stack up
     const groups = [];
@@ -2836,6 +2888,8 @@
 
   $('modal').oncancel = e => $('modal').classList.contains('win') && e.preventDefault(); // Esc can't strand you on the end screen
   document.querySelectorAll('[data-leave]').forEach(b => b.onclick = () => {
+    if (state?.daily) return modal({ title: 'Leave the challenge?', text: 'Your try still counts and the clock keeps running. Open the daily challenge again to carry on.',
+      fig: myAvatar, buttons: [['Stay', 'ghost'], ['Leave', '', goMenu]] });
     const leave = () => { send({ t: 'leave' }); goMenu(); };
     if (tvMode) return modal({ title: 'Close the room?', text: 'This ends the game on every phone too.', buttons: [['Stay', 'ghost'], ['Close room', '', leave]] });
     if (state?.you === 0 && !state.tv) return modal({ title: 'End the game for everyone?', text: "You're the host, so leaving closes the room for all players.",
@@ -2851,7 +2905,8 @@
     localStorage.session = JSON.stringify({ name: session()?.name, avatar: myAvatar });
     localStorage.removeItem('tvRoom'); localStorage.removeItem('tvKey');
     tvMode = false;
-    document.body.classList.remove('tv', 'remote');
+    document.body.classList.remove('tv', 'remote', 'daily', 'ymode');
+    clearTimeout(dNextT);
     $('tvSound').classList.add('hidden');
     state = null; prev = {}; roomParam = null;
     history.replaceState(null, '', '/');
@@ -2878,7 +2933,7 @@
     setupTV = tv;
     dance($('dancers'), []);
     $('setupNext').textContent = tv ? 'Open the TV lobby' : 'Next';
-    for (const id of ['menu', 'form', 'hero']) $(id).classList.add('hidden');
+    for (const id of ['menu', 'form', 'hero', 'dres']) $(id).classList.add('hidden');
     $('setup').classList.remove('hidden');
     drawSetup();
   }
@@ -2888,18 +2943,21 @@
     requestAnimationFrame(fitPage);
     busy(null);
     $('setup').classList.add('hidden');
+    $('dres').classList.add('hidden');
     m ? dance($('dancers'), []) : menuDance();
+    if (!m) dailyCard();
     mode = m;
     $('menu').classList.toggle('hidden', !!m);
     $('form').classList.toggle('hidden', !m);
     $('hero').classList.toggle('hidden', !!m);
     $('err').textContent = '';
     if (!m) return;
-    $('code').classList.toggle('hidden', m === 'host' || !!roomParam);
-    $('formTag').textContent = m === 'host' ? 'Start a room, then send your friends the invite link.'
+    $('code').classList.toggle('hidden', m === 'host' || m === 'daily' || !!roomParam);
+    $('formTag').textContent = m === 'daily' ? 'Daily challenge: 10 songs, the same for everyone today. Pick the year of each one. One try a day, so make it count!'
+      : m === 'host' ? 'Start a room, then send your friends the invite link.'
       : roomParam ? `You've been invited to room ${roomParam}!` : 'Enter the 4-letter room code.';
-    $('joinBtn').textContent = m === 'host' ? 'Create room' : `Join room${roomParam ? ` ${roomParam}` : ''}`;
-    (m === 'join' && !roomParam ? $('code') : $('name')).focus();
+    $('joinBtn').textContent = m === 'daily' ? 'Start the challenge' : m === 'host' ? 'Create room' : `Join room${roomParam ? ` ${roomParam}` : ''}`;
+    if (m !== 'daily' || !$('name').value) (m === 'join' && !roomParam ? $('code') : $('name')).focus(); // daily: a known name needn't pop the keyboard
     takenIcons = new Set();
     drawAvatars();
     if (m === 'join' && roomParam) askTaken(roomParam);
@@ -2949,12 +3007,14 @@
   });
   $('joinMenuBtn').onclick = () => showForm('join');
   $('backBtn').onclick = () => mode === 'host' ? showSetup(false) : showForm(null);
+  $('dailyIc').innerHTML = icon('trophy'); $('dailyGo').innerHTML = icon('arrowR');
   $('code').oninput = () => {
     $('code').value = $('code').value.toUpperCase().replace(/[^A-Z]/g, '');
     if ($('code').value.length === 4) askTaken($('code').value);
   };
   if (roomParam) { $('code').value = roomParam; showForm('join'); } else menuDance(); // a rejoin swaps in the room's own dancers
   $('joinBtn').onclick = () => {
+    if (mode === 'daily') return startDaily();
     const code = mode === 'host' ? '' : $('code').value;
     if (!$('name').value.trim()) return ($('err').textContent = 'Pick a name');
     if (mode === 'join' && code.length !== 4) return ($('err').textContent = 'Room codes are 4 letters');
@@ -3049,6 +3109,7 @@
   setInterval(() => {
     if (state?.phase !== 'steal' && state?.phase !== 'guess') return;
     $('status').innerHTML = statusText();
+    if (state.daily && yGuessing() && !autoLocked && Date.now() > placeDeadline + 300) { autoLocked = true; dailySend({ t: 'year', year: null }); } // never touched the ruler
     if (yGuessing() && yTouched && ypick != null && !autoLocked && Date.now() > placeDeadline - 800) { // spun the ruler but never locked: count it
       autoLocked = true;
       sendAct({ t: 'year', year: ypick, dd: yDD });
@@ -3058,6 +3119,147 @@
       sendAct({ t: 'place', index: pick });
     }
   }, 250);
+
+  // ---------- Daily challenge ----------
+  // Solo Bullseye. The server hands out today's songs one at a time over plain HTTP and keeps the years to itself.
+  // The game screen plays them from a stand-in game state with one player (you), so the ruler, the double down and
+  // the reveal are the party game's own; the leaderboard lives on the menu screen
+  let dly = null, dlyAt = 0, dlyBusy = false, dNextT, dClockT;
+  async function dailyApi(path = '', body) {
+    const r = await fetch(body ? `/api/daily${path}` : `/api/daily?id=${encodeURIComponent(deviceId)}`,
+      body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: deviceId, ...body }) } : { cache: 'no-store' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok && !d.error) d.error = 'Something went wrong. Try again';
+    return d;
+  }
+  const MARK = { bull: '🎯', close: '🟩', near: '🟨', far: '🟥', miss: '⬛' };
+  // the menu card: hidden if the server has no daily, otherwise today's score once you've played
+  async function dailyCard(force, resume) {
+    if (!force && Date.now() - dlyAt < 30000) return;
+    dlyAt = Date.now();
+    const d = await dailyApi().catch(() => null);
+    if (!d || d.on === false) return $('dailyBtn').classList.add('hidden');
+    $('dailyBtn').classList.remove('hidden');
+    if (d.error) return;
+    dly = d;
+    if (resume && d.state === 'play' && !state && !$('menu').classList.contains('hidden')) return applyDaily(d); // refreshed mid-challenge: straight back in
+    $('dailySub').innerHTML = d.state === 'done' ? `Today: <b>${d.me.points} pts</b> · #${d.rank} of ${d.players}`
+      : d.state === 'play' ? `You're on song ${Math.min(d.songs, d.me.n + 1)} of ${d.songs}. Tap to carry on` : `${d.songs} songs, the same for everyone today`;
+  }
+  const dailyWhere = d => d.state === 'new' ? showForm('daily') : d.state === 'done' && !d.last ? showDailyResults(d) : applyDaily(d);
+  $('dailyBtn').onclick = async () => {
+    if (dlyBusy) return;
+    dlyBusy = true;
+    $('dailySub').innerHTML = '<span class="spin" aria-hidden="true"></span> Loading today\'s songs…';
+    const d = await dailyApi().catch(() => ({ error: "Can't reach the game right now. Check your connection and try again" }));
+    dlyBusy = false; dlyAt = 0;
+    if (d.error) { dailyCard(); return modal({ title: 'Daily challenge', text: d.error, buttons: [['OK', '']] }); }
+    dailyWhere(d);
+  };
+  async function startDaily() {
+    const name = $('name').value.trim();
+    if (!name) return ($('err').textContent = 'Pick a name');
+    busy($('joinBtn'), 'Starting…');
+    const d = await dailyApi('/start', { name, avatar: myAvatar }).catch(() => ({ error: "Can't reach the game right now. Check your connection and try again" }));
+    busy(null);
+    if (d.error) return ($('err').textContent = d.error);
+    localStorage.session = JSON.stringify({ name, avatar: myAvatar }); // same name and icon next time, for a party too
+    dailyWhere(d);
+  }
+  // the server's view of my try -> the game screen: a song playing (guess) or the answer to the last one (reveal)
+  function dailyState(d) {
+    const me = { name: d.me.name, avatar: d.me.avatar, score: d.me.points, dd: d.me.dd, online: true, acted: false, cards: [], tokens: 0 };
+    const base = { daily: true, code: '', mode: 'years', span: d.span, win: d.songs, you: 0, players: [me], steals: [], tv: false,
+      settings: { guess: d.guessMs / 1000 }, stealLeft: 0, revealLeft: 0, startLeft: 0, suspenseLeft: 0 };
+    if (d.song) return { ...base, phase: 'guess', turn: d.song.n, current: { preview: d.song.preview }, placeLeft: d.song.left, result: null };
+    const l = d.last;
+    return { ...base, phase: 'reveal', turn: l.n, placeLeft: 0, revealAt: Date.now() + 8000,
+      current: { preview: l.preview, year: l.year, title: l.title, artist: l.artist, art: l.art },
+      result: { mode: 'years', year: l.year, crowd: l.crowd, final: d.state === 'done', guesses: [{ name: me.name, year: l.guess, off: l.off, pts: l.pts, dd: l.dd }] } };
+  }
+  function applyDaily(d) {
+    if (d.state === 'new') return goMenu();
+    if (d.state === 'play' && !d.song && !d.last) return dailyNext(); // between songs with nothing to show: on to the next one
+    dly = d;
+    if ($('modal').open) $('modal').close();
+    document.body.classList.remove('tv', 'remote', 'crowd');
+    document.body.classList.add('ymode', 'daily');
+    state = dailyState(d);
+    placeDeadline = Date.now() + (state.placeLeft ?? 0); stealDeadline = Date.now();
+    render();
+    clearTimeout(dNextT);
+    const nb = $('nextBtn'), reveal = state.phase === 'reveal', last = d.state === 'done';
+    nb.classList.toggle('hidden', !reveal);
+    nb.classList.toggle('cta', reveal);
+    nb.textContent = last ? 'See the leaderboard' : `Next song · ${state.turn + 2} of ${d.songs}`;
+    if (reveal && !last) dNextT = setTimeout(dailyNext, 8000); // like a party round: the next song comes by itself (or tap to go sooner)
+  }
+  async function dailyNext() {
+    if (dlyBusy || !state?.daily) return;
+    dlyBusy = true; clearTimeout(dNextT);
+    $('nextBtn').disabled = true;
+    const d = await dailyApi('/next', {}).catch(() => null);
+    dlyBusy = false; $('nextBtn').disabled = false;
+    if (!state?.daily) return;
+    if (!d || d.error) { $('status').textContent = "Can't reach the game. Trying again…"; dNextT = setTimeout(dailyNext, 2000); return; }
+    applyDaily(d);
+  }
+  $('nextBtn').onclick = () => dly?.state === 'done' ? showDailyResults(dly) : dailyNext();
+  // lock in (or out of time): the answer comes back with the guess. Ping, react and the rest have no one to go to
+  async function dailySend(m, tries = 0) {
+    if (m.t !== 'year' || state?.phase !== 'guess') return;
+    const me = state.players[0];
+    if (me.acted && !tries) return;
+    me.acted = true; render();
+    const d = await dailyApi('/guess', { year: m.year, dd: !!m.dd }).catch(() => null);
+    if (!state?.daily) return;
+    if (!d || d.error) return tries < 4 ? setTimeout(() => dailySend(m, tries + 1), 1500) : dailyApi().then(applyDaily).catch(() => {});
+    applyDaily(d);
+  }
+  // the end: your score, your place, today's leaderboard, your songs, and a score to send to friends
+  function showDailyResults(d) {
+    if (state?.daily) goMenu();
+    dly = d;
+    for (const id of ['menu', 'form', 'hero', 'setup']) $(id).classList.add('hidden');
+    dance($('dancers'), []);
+    let lastRank = 0;
+    const rows = d.rows.map(r => {
+      const gap = r.rank > lastRank + 1 ? 'gap' : ''; lastRank = r.rank;
+      return `<div class="drow ${r.me ? 'me' : ''} ${gap}"><span class="place ${r.rank === 1 ? 'p1' : ''}">${r.rank}</span>${r.avatar && Object.hasOwn(FIGS, r.avatar) ? `<img src="${sprite(r.avatar, 'head')}" alt="">` : ''}
+        <span class="nm" dir="auto">${esc(r.name)}${r.me ? ' <small style="color:var(--dim)">(you)</small>' : ''}</span><span class="marks">${r.marks.map(m => `<i class="${m}"></i>`).join('')}</span><span class="pts">${r.points}</span></div>`;
+    }).join('');
+    const songs = d.history.map(h => `<div class="dsong"><span class="cv" style="${h.art ? `background-image:url('${esc(h.art)}')` : ''}"></span>
+      <span class="tt"><b dir="auto">${esc(h.title)}</b><small dir="auto">${esc(h.artist)}</small></span>
+      <span class="yy"><b>${h.year}</b>${h.guess == null ? 'no guess' : `you said ${h.guess}${h.dd ? ' · 2×' : ''}`} · ${sgn(h.pts)}</span></div>`).join('');
+    $('dres').innerHTML = `<p class="dhead">Daily challenge</p><div class="dscore">${d.me.points}<small>points</small></div>
+      <p class="drank">${d.rank === 1 ? icon('trophy') + ' ' : ''}<b>#${d.rank}</b> of ${d.players} today</p>
+      <div class="dboard">${rows}</div>
+      <details class="dmine"><summary>Your ${d.songs} songs</summary>${songs}</details>
+      <button class="btn cta" id="dShare">Share my score</button>
+      <p class="dnext" id="dNext"></p>
+      <button class="back" id="dBack">${icon('arrowL')}Back</button>`;
+    $('dres').classList.remove('hidden');
+    const until = Date.now() + d.nextIn;
+    clearInterval(dClockT);
+    const tick = () => {
+      if ($('dres').classList.contains('hidden')) return clearInterval(dClockT);
+      const ms = until - Date.now(), h = Math.floor(ms / 3600e3), m = Math.ceil(ms % 3600e3 / 60e3);
+      $('dNext').textContent = ms <= 0 ? 'A new challenge is ready!' : `Next challenge in ${h ? `${h}h ` : ''}${m}m`;
+    };
+    tick(); dClockT = setInterval(tick, 20000);
+    $('dBack').onclick = () => showForm(null);
+    $('dShare').onclick = async () => {
+      const marks = (d.rows.find(r => r.me)?.marks ?? []).map(m => MARK[m]).join('');
+      const text = `Needle Drop · Daily challenge · ${d.me.points} pts\n${marks}\n${location.origin}`;
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) return navigator.share({ text }).catch(() => {});
+      if (!navigator.clipboard) return prompt('Copy your score:', text);
+      await navigator.clipboard.writeText(text);
+      $('dShare').innerHTML = 'Copied! Paste it to your friends' + icon('check');
+      setTimeout(() => ($('dShare').textContent = 'Share my score'), 2500);
+    };
+    requestAnimationFrame(fitPage);
+  }
+  if (!roomParam) dailyCard(true, true);
   connect();
   requestAnimationFrame(fitPage); document.fonts?.ready.then(fitPage); // first paint, then again once the web fonts are in
 </script>

@@ -11,6 +11,8 @@ Two ways to play:
 - **Phones only**: one phone hosts a room, everyone else joins, and the music plays on every phone.
 - **TV mode**: a laptop or TV is the stage. It shows the join QR, plays the music and shows everyone's timelines; phones become remotes.
 
+And one to play alone: the **Daily challenge**, the same 10 Bullseye songs for everyone each day, with one leaderboard.
+
 Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to everyone, no sign-in.
 
 ---
@@ -60,6 +62,12 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 - **Two game modes**, picked by the host in Settings (Bullseye is the default):
   - **Timeline:** take turns dropping each song into your own timeline, with steals.
   - **Bullseye:** everyone hears the song and swipes a year ruler at the same time. Spot on is 25 points (20 plus a 5-point bullseye bonus), then every year closer is worth more: 1 off 16, 2 off 14, 3 off 12, down to 1 point at 14 off (15+ scores nothing). A game is a set number of songs (10 by default, 5 to 30); after the last one the most points wins, and a tie shares the win. A big "Song 3 of 10" card opens each song, and a pill above the standings keeps the count with a bar per song. Before the last song everyone gets a short gold "Last song" card, and the pill turns gold. The reveal happens on the ruler you guessed on: everyone's pins drop onto their years, then the ruler turns to the real year and the needle grows up to the big number. Guesses whose year is off screen wait as chips at the ruler's edge ("← 1968"). There's no separate round summary: the ruler stays up, each player's points slide into the standings below, and the rows re-sort by place. The drumroll plays for the last song, naming everyone who can still finish first, and that song's ruler shows before the winner screen.
+- **Daily challenge:** a card on the menu. Everyone gets the same 10 songs that day and plays them alone, Bullseye style: pick the year, 20 seconds a song, two double downs, the same points as a party game. Then a leaderboard of everyone who played today (top 20, plus your own row), with a strip of colored marks for each player's 10 guesses, your 10 songs with your guess next to the real year, and a **Share my score** button (Wordle style: `🎯🟩🟨🟥⬛`, one per song). A new set starts at midnight Israel time.
+  - **One try a day.** Once you start, it counts: leaving or refreshing carries on where you were, with the clock still running, and coming back after you finish shows the leaderboard. A try is tied to the phone (its device id; there are no accounts), and one home address may start at most 3 a day.
+  - **The server keeps the answers.** It sends one song at a time, only the preview, and times each guess itself; the year comes back only with your guess. A song whose time runs out scores nothing (the double down isn't spent).
+  - **The crowd on the ruler:** after each song, blue bars on the reveal ruler show how everyone who played it earlier today guessed. No names, just how many picked each year.
+  - **Ties** go to whoever locked in faster overall.
+  - **Today's songs** are picked from the whole Mix when the first player asks: each has a working preview, one song per artist, and nothing from the last 30 days. They're saved straight away, so a restart or deploy mid-day keeps the same challenge.
 - **Changed your mind?** In the lobby, tap your name (the **Edit** pill under the Ready button) to pick a different name or icon. The same rules as joining apply: the name and the icon must be free in that room. A refresh after that keeps the new name.
 - **No frozen buttons:** Create room, Join room and Open the TV lobby show a spinner while the server answers. If it doesn't answer within 15 seconds, the button comes back with a message to try again.
 - **Ready up:** in the lobby every player taps Ready (it pulses until they do); the host's Start button lights up once everyone is ready.
@@ -123,17 +131,18 @@ It runs as a service in the **`sites`** stack, routed by Traefik through the Clo
 
 - Traefik labels route `needledrop.omersher.com` to container port `3000` on the `sites` network (websockets pass through as-is).
 - `sso.host` + `sso.access: public` make Terraform create the DNS record and add the host to the public Access bypass, so party guests join from their own phones with no login.
-- No volumes and no secrets: rooms live in memory.
+- No secrets. Rooms live in memory; the daily challenge keeps each day (its songs and everyone's results) in a small JSON file under `/data`, which is mounted from `/hosted-apps/needledrop` so the leaderboard survives deploys and is in the nightly backups. The container runs as `node` (uid 1000), so that folder must be writable by uid 1000. Without a writable `/data` the menu simply has no daily card.
 
 ### First deploy
 
 On the homeserver, following the homeserver repo's "Add a new app" recipe:
 
-1. Fetch the live `sites` stack file into `~/src/homeserver/restack/out/sites.yml`, paste the `needledrop` service in, and push it: `./portainer.py update sites out/sites.yml`.
-2. Check the container is healthy and Traefik serves it:
+1. Create the data folder, owned by uid 1000: `docker run --rm -v /hosted-apps:/h alpine sh -c 'mkdir -p /h/needledrop && chown 1000:1000 /h/needledrop'`.
+2. Fetch the live `sites` stack file into `~/src/homeserver/restack/out/sites.yml`, paste the `needledrop` service in, and push it: `./portainer.py update sites out/sites.yml`.
+3. Check the container is healthy and Traefik serves it:
    `docker run --rm --network proxy curlimages/curl:8.11.1 -s -o /dev/null -w '%{http_code}\n' -H 'Host: needledrop.omersher.com' http://traefik/`
-3. `hs plan` (expect `add dns_record.host["needledrop.omersher.com"]`), then `hs sync`.
-4. `hs export` to refresh the git mirror.
+4. `hs plan` (expect `add dns_record.host["needledrop.omersher.com"]`), then `hs sync`.
+5. `hs export` to refresh the git mirror.
 
 ### Update
 
@@ -144,7 +153,7 @@ docker pull ghcr.io/omer182/needledrop:latest
 cd ~/src/homeserver/restack && ./portainer.py update sites out/sites.yml
 ```
 
-Portainer deploys with `pullImage: false`, so pull first. Games in progress end on redeploy.
+Portainer deploys with `pullImage: false`, so pull first. Games in progress end on redeploy; daily challenge tries carry on (they're on disk).
 
 ## Self-host it yourself
 
@@ -177,9 +186,11 @@ Put it behind HTTPS (see [Requirements](#requirements)). Any reverse proxy works
 | `MODE` | Bullseye | `timeline` makes Timeline the default for rooms created without settings (the tests use it) |
 | `COUNTDOWN` | `4000` | Milliseconds of the 3-2-1 countdown before a game's first song |
 | `REVEAL` | `4000` | Milliseconds the turn summary stays up before the next song starts by itself |
+| `DATA_DIR` | `./data` (`/data` in Docker) | Where the daily challenge keeps its days (`daily/YYYY-MM-DD.json`). Not writable: no daily challenge |
+| `DAILY_PER_IP` | `3` | Daily challenge: tries one address may start per day |
 | `KICK_AFTER` | `20000` | Milliseconds a player may stay offline before they're removed from the room (only while someone else is still connected) |
 
-Rooms live in memory, so restarting the server ends any games in progress. Rooms nobody has been connected to for 30 minutes are cleared.
+Rooms live in memory, so restarting the server ends any games in progress (the daily challenge is on disk and carries on). Rooms nobody has been connected to for 30 minutes are cleared.
 
 ## Songs
 
@@ -197,13 +208,14 @@ Songs without an iTunes preview are skipped. The years come from the song lists,
 
 ```
 server.js       HTTP + WebSocket server: rooms, turns, steals, scoring, reactions, heartbeat, /qr
+daily.js        the daily challenge: today's songs, tries, timing, leaderboard (/api/daily, saved under DATA_DIR)
 index.html      the whole client: lobby, phone, desktop and TV views, turntable, avatars, turn summary
 fonts/          Inter and Unbounded (variable woff2, OFL), served from here instead of Google Fonts
 songs.json      international songs
 songs-rock.json rock songs
 og.jpg          the picture in link previews
 songs-he.json   Israeli songs, pinned to iTunes track ids
-test.js         end-to-end game with simulated players over real sockets
+test.js         end-to-end games with simulated players over real sockets, and a full daily challenge
 Dockerfile      node:24-alpine, runs as `node`, with a healthcheck
 docker-compose.yml        local build on port 3000
 docker-compose.prod.yml   the homeserver service (sites stack, Traefik labels)

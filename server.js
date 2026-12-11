@@ -5,6 +5,7 @@ import zlib from 'node:zlib';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
+import { createDaily } from './daily.js';
 
 // game rules: defaults, and the range the host may set them to in the lobby
 const RULES = {
@@ -123,6 +124,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400', ...SAFE_HEADERS });
     return res.end(OG_IMAGE);
   }
+  if (url.pathname === '/api/daily' || url.pathname.startsWith('/api/daily/')) return daily.handle(req, res, url, ipOf(req));
   if (FONTS.has(url.pathname)) {
     res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=31536000, immutable', ...SAFE_HEADERS });
     return res.end(FONTS.get(url.pathname));
@@ -187,6 +189,9 @@ async function draw(room, avoid = new Set()) {
   }
   return null;
 }
+
+// the daily challenge: same 10 Bullseye songs for everyone today, one leaderboard (daily.js)
+const daily = createDaily({ pool: POOLS.mix, withPreview, yearPoints, BULL_BONUS, DD_WIN, DD_LOSE, DOUBLE_DOWNS, span: SPAN, songKey, shuffle });
 
 const REACTS = ['fire', 'heart', 'rock', 'skull', 'angry'];
 
