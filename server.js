@@ -115,8 +115,9 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=31536000, immutable', ...SAFE_HEADERS });
     return res.end(FONTS.get(url.pathname));
   }
-  // no-cache = keep a copy but ask before using it, so a deploy shows up on the next visit
-  const head = { 'cache-control': 'no-cache', etag: PAGE.etag, vary: 'accept-encoding', ...SAFE_HEADERS,
+  // no-cache = keep a copy but ask before using it, so a deploy shows up on the next visit. no-transform = proxies pass
+  // it on untouched: without it Cloudflare recompresses the page (bigger) and drops the ETag, so no visit ever gets a 304
+  const head = { 'cache-control': 'no-cache, no-transform', etag: PAGE.etag, vary: 'accept-encoding', ...SAFE_HEADERS,
     ...(process.env.CSP === 'off' ? {} : { 'content-security-policy': CSP }) };
   if ((req.headers['if-none-match'] ?? '').includes(PAGE.etag)) { res.writeHead(304, head); return res.end(); } // includes: a proxy may have made it W/"…"
   const accepts = req.headers['accept-encoding'] ?? '', enc = /\bbr\b/.test(accepts) ? 'br' : /\bgzip\b/.test(accepts) ? 'gzip' : null;
