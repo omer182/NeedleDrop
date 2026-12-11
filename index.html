@@ -150,6 +150,20 @@
   dialog h3 { font: 800 22px var(--display); margin: 6px 0 8px; letter-spacing: -.02em; }
   dialog p { color: var(--dim); margin: 0; }
   .modal-btns { display: flex; gap: 10px; margin-top: 20px; }
+  /* waiting on the server (create / join / save): a spinner instead of a button that seems dead */
+  .btn.busy { cursor: progress; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+  .btn .spin { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
+  /* lobby: you, with a way to change your name or icon */
+  .meedit { display: flex; align-items: center; gap: 10px; margin: 14px auto 0; padding: 6px 16px 6px 8px; max-width: 100%; border-radius: 999px; cursor: pointer;
+    background: var(--glass); border: 1px solid var(--line); color: var(--ink); font: 700 15px Inter, sans-serif; }
+  .meedit img { flex: none; width: 32px; height: 32px; border-radius: 50%; image-rendering: pixelated; background: #ffffff14; }
+  .meedit span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meedit small { flex: none; color: var(--accent); font-size: 13px; font-weight: 800; }
+  dialog.me .field { margin-top: 14px; }
+  dialog.me .avatars { grid-template-columns: repeat(6, 1fr) !important; gap: 6px; flex: none !important; min-height: 0; max-height: 46vh; overflow-y: auto; margin: 10px -6px 0; padding: 6px; -webkit-mask: none; mask: none; }
+  dialog.me .avatars button { border-radius: 12px; padding: 3px 2px 1px; border-width: 1.5px; }
+  dialog.me .err { min-height: 0; margin: 8px 0 0; }
+  dialog.me .modal-btns { margin-top: 14px; }
   .kicklist { display: grid; gap: 8px; margin-top: 14px; }
   .kicklist .btn { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 14px; font-size: 15px; text-align: left; }
   .kicklist img { flex: none; width: 34px; height: 34px; border-radius: 50%; image-rendering: pixelated; background: #ffffff14; }
@@ -911,6 +925,7 @@
       <button class="btn hidden" id="readyBtn"></button>
       <button class="btn hidden" id="startBtn">Start game</button>
       <p class="wait hidden" id="hostWait"></p>
+      <button class="meedit hidden" id="meBtn" aria-label="Change your name or icon"></button>
       <div class="reacts"></div>
     </div>
   </section>
@@ -1564,6 +1579,8 @@
         if (s?.room?.toUpperCase() === dead) localStorage.session = JSON.stringify({ name: s.name, avatar: s.avatar });
       }
       $('err').textContent = m.error ?? '';
+      if (m.error || m.closed) busy(null);
+      if (m.error && meOpen) { $('meErr').textContent = m.error; return; }
       if (m.error && $('modal').classList.contains('win')) $('modalText').textContent = m.error;
       const note = $('lobbyMsg'); // lobby errors (e.g. not enough players) show under the roster
       note.classList.add('hidden');
@@ -1596,7 +1613,18 @@
       document.body.classList.toggle('crowd', m.mode === 'years' && m.players.length > 4); // 5-8 players: slimmer rows so everyone fits (two columns on a TV)
       document.body.style.setProperty('--half', Math.ceil(m.players.length / 2));
       if (tvMode) { localStorage.tvRoom = m.code; if (m.key) localStorage.tvKey = m.key; } // the key lets this TV (and only it) back into its room
-      else localStorage.session = JSON.stringify({ name: m.players[m.you].name, room: m.code, avatar: myAvatar });
+      else {
+        const mine = m.players[m.you];
+        if (Object.hasOwn(FIGS, mine.avatar)) myAvatar = mine.avatar; // the server has the last word (a rejoin may keep the old icon, a lobby edit changes it)
+        localStorage.session = JSON.stringify({ name: mine.name, room: m.code, avatar: myAvatar });
+        $('name').value = mine.name;
+      }
+      busy(null);
+      if (meOpen) { // the edit dialog: saved (or the game started under it) closes it, anything else refreshes the taken icons
+        const mine = m.players[m.you];
+        if (m.phase !== 'lobby' || !mine || (meSent && mine.name === meDraft.name && mine.avatar === meDraft.avatar)) $('modal').close();
+        else drawMeAvatars();
+      }
       render();
   }
   // heartbeat: ping every 10s. 25s of silence means the socket died quietly (phone slept, wifi hopped): drop it and reconnect.
@@ -1719,6 +1747,11 @@
       }
       document.body.classList.toggle('host', isHost);
       const meP = players[you];
+      $('meBtn').classList.toggle('hidden', !meP);
+      if (meP && $('meBtn').dataset.k !== `${meP.name}:${meP.avatar}`) {
+        $('meBtn').innerHTML = `<img src="${sprite(meP.avatar, 'head')}" alt=""><span dir="auto">${esc(meP.name)}</span><small>Edit</small>`;
+        $('meBtn').dataset.k = `${meP.name}:${meP.avatar}`;
+      }
       if (state.tv && meP && $('myDance').dataset.k !== `${meP.name}:${meP.avatar}`) { // a phone in a TV room: just you, dancing
         $('myDance').innerHTML = dancer(meP.avatar, meP.name);
         $('myDance').dataset.k = `${meP.name}:${meP.avatar}`;
@@ -1967,7 +2000,7 @@
   const canRule = () => state && (state.tv ? tvMode : state.you === 0); // a TV room's rules are set on the TV, otherwise by the host
   let rulesMode = null;
   const openRules = () => {
-    kickOpen = false;
+    kickOpen = meOpen = false;
     const dlg = $('modal'), swap = rulesOpen && dlg.open && rulesMode && rulesMode !== state.settings.mode, h0 = dlg.offsetHeight;
     rulesOpen = true;
     rulesMode = state.settings.mode;
@@ -1975,18 +2008,65 @@
       buttons: [['Done', '', () => { rulesOpen = false; if (state?.phase === 'over') { winScreen(false); return false; } }]] });
     if (swap) { swapIn(dlg, h0, rulesMode); $('modalExtra').querySelector('.modepick .on')?.animate([{ scale: .94 }, { scale: 1 }], { duration: 320, easing: 'cubic-bezier(.3,1.6,.5,1)' }); }
   };
-  $('modal').addEventListener('close', () => { rulesOpen = kickOpen = false; $('modalTop').dataset.k = ''; }); // the next podium animates again
+  $('modal').addEventListener('close', () => { rulesOpen = kickOpen = meOpen = false; $('modalTop').dataset.k = ''; }); // the next podium animates again
   $('rulesBtn').onclick = openRules;
   // host only (in a TV room: the TV, or the first phone): take someone out of the lobby, e.g. a stranger who found the code
   let kickOpen = false;
   const canKick = () => state?.phase === 'lobby' && (tvMode || state.you === 0) && state.players.some((p, i) => i !== state.you);
   const openKick = () => {
-    rulesOpen = false; kickOpen = true;
+    rulesOpen = meOpen = false; kickOpen = true;
     modal({ kind: 'kick', title: 'Remove a player', text: "They leave this room and can't come back to it",
       html: `<div class="kicklist">${state.players.map((p, i) => i === state.you ? '' : `<button class="btn ghost" data-kick="${esc(p.name)}"><img src="${sprite(p.avatar, 'head')}" alt=""><span dir="auto">${esc(p.name)}</span>${icon('cross')}</button>`).join('')}</div>`,
       buttons: [['Done', 'ghost']] });
   };
   $('kickBtn').onclick = openKick;
+  // lobby: change your name or icon after joining (regretted the first pick)
+  let meOpen = false, meSent = false, meDraft = null;
+  const drawMeAvatars = () => {
+    const taken = new Set(state.players.filter((p, i) => i !== state.you).map(p => p.avatar));
+    if (taken.has(meDraft.avatar)) meDraft.avatar = state.players[state.you]?.avatar;
+    $('meAvatars').innerHTML = FIG_IDS.map(id => taken.has(id)
+      ? `<button class="taken" disabled aria-label="${FIGS[id][0]} (taken)"><img src="${sprite(id)}" alt=""></button>`
+      : `<button class="${id === meDraft.avatar ? 'sel' : ''}" data-me-av="${id}" aria-label="${FIGS[id][0]}"><img src="${sprite(id)}" alt=""></button>`).join('');
+  };
+  const openMe = () => {
+    const p = state.players[state.you];
+    if (!p || state.phase !== 'lobby') return;
+    rulesOpen = kickOpen = false; meOpen = true; meSent = false;
+    meDraft = { name: p.name, avatar: p.avatar };
+    modal({ kind: 'me', title: 'Your name and icon', text: '',
+      html: `<input class="field" id="meName" maxlength="20" autocomplete="nickname" placeholder="Your name" value="${esc(p.name)}"><div class="avatars" id="meAvatars"></div><p class="err" id="meErr"></p>`,
+      buttons: [['Cancel', 'ghost'], ['Save', '', () => {
+        const name = $('meName').value.trim(), cur = state.players[state.you];
+        if (!name) { $('meErr').textContent = 'Pick a name'; return false; }
+        if (name === cur.name && meDraft.avatar === cur.avatar) return; // nothing changed
+        meDraft.name = name; meSent = true;
+        $('meErr').textContent = '';
+        busy($('modalBtns').lastElementChild, 'Saving…');
+        send({ t: 'profile', name, avatar: meDraft.avatar });
+        return false; // stays open until the server says yes (or why not)
+      }]] });
+    drawMeAvatars();
+    $('meName').onkeydown = e => { if (e.key === 'Enter') $('modalBtns').lastElementChild.click(); };
+  };
+  $('meBtn').onclick = openMe;
+  $('modalExtra').addEventListener('click', e => { const b = e.target.closest('[data-me-av]'); if (b && meOpen) { meDraft.avatar = b.dataset.meAv; drawMeAvatars(); } });
+  // waiting on the server (create / join / save): a spinner on the button, and a way out if it never answers
+  let busyT = 0;
+  function busy(b, label) {
+    clearTimeout(busyT);
+    for (const x of document.querySelectorAll('.btn.busy')) { x.classList.remove('busy'); x.disabled = false; x.textContent = x.dataset.label; }
+    if (!b) return;
+    b.dataset.label = b.textContent;
+    b.classList.add('busy');
+    b.disabled = true;
+    b.innerHTML = `<span class="spin" aria-hidden="true"></span>${esc(label)}`;
+    busyT = setTimeout(() => {
+      busy(null);
+      const msg = "Can't reach the game right now. Check your connection and try again";
+      meOpen ? ($('meErr').textContent = msg) : ($('err').textContent = msg);
+    }, 15000);
+  }
   $('modalExtra').addEventListener('click', e => { const b = e.target.closest('[data-kick]'); if (b) send({ t: 'kick', name: b.dataset.kick }); });
   setInterval(() => { // same crew, new moves: every few seconds one of them switches dance
     const imgs = document.querySelectorAll('.dancers:not(.hidden) img[data-id], .mydance img[data-id]');
@@ -2549,6 +2629,7 @@
   let setupTV = false; // the setup screen is creating a TV room (vs. hosting from this phone)
   function showSetup(tv = false) {
     requestAnimationFrame(fitPage);
+    busy(null);
     mode = null;
     setupTV = tv;
     dance($('dancers'), []);
@@ -2561,6 +2642,7 @@
   const menuDance = () => dance($('dancers'), FIG_IDS.toSorted(() => Math.random() - .5).slice(0, 4).map(id => ({ name: '', avatar: id })));
   function showForm(m) {
     requestAnimationFrame(fitPage);
+    busy(null);
     $('setup').classList.add('hidden');
     m ? dance($('dancers'), []) : menuDance();
     mode = m;
@@ -2592,7 +2674,7 @@
   };
   drawAvatars();
   $('hostBtn').onclick = () => showSetup(false);
-  $('setupNext').onclick = () => setupTV ? send({ t: 'tv', settings: draft }) : showForm('host'); // this click also unlocks autoplay for the TV's music
+  $('setupNext').onclick = () => { if (!setupTV) return showForm('host'); busy($('setupNext'), 'Opening the TV lobby…'); send({ t: 'tv', settings: draft }); }; // this click also unlocks autoplay for the TV's music // this click also unlocks autoplay for the TV's music
   $('setupBack').onclick = () => showForm(null);
   $('tvBtn').onclick = () => showSetup(true); // the TV is the host screen: its game and rules are picked here first
   addEventListener('click', () => { // autoplay was blocked (refreshed page, iPhone before its first tap): this tap starts it
@@ -2611,6 +2693,7 @@
     const code = mode === 'host' ? '' : $('code').value;
     if (!$('name').value.trim()) return ($('err').textContent = 'Pick a name');
     if (mode === 'join' && code.length !== 4) return ($('err').textContent = 'Room codes are 4 letters');
+    busy($('joinBtn'), mode === 'host' ? 'Creating room…' : 'Joining…');
     join($('name').value, code, mode === 'host' ? draft : undefined);
   };
   $('code').onkeydown = $('name').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); }; // braces: returning false here would swallow every keystroke

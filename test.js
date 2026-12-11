@@ -229,6 +229,23 @@ try {
   assert.match(te.error, /already has that icon/);
   i2.send({ t: 'join', name: 'I2', room: ic, id: 'i2', avatar: 'amy' });
   assert.deepEqual((await i1.until(m => m.players?.length === 2)).players.map(p => p.avatar), ['bowie', 'amy']);
+
+  // in the lobby you can change your name or icon, with the same rules as joining
+  i2.send({ t: 'profile', name: 'I1', avatar: 'amy' });
+  assert.match((await i2.until(m => m.error)).error, /"I1" is already in this room/);
+  i2.send({ t: 'profile', name: 'I2', avatar: 'bowie' });
+  assert.match((await i2.until(m => m.error)).error, /already has that icon/);
+  i2.send({ t: 'profile', name: '   ', avatar: 'amy' });
+  assert.match((await i2.until(m => m.error)).error, /Pick a name/);
+  i2.send({ t: 'profile', name: 'Izzy', avatar: 'prince' });
+  assert.deepEqual((await i1.until(m => m.players?.[1]?.name === 'Izzy')).players.map(p => [p.name, p.avatar]), [['I1', 'bowie'], ['Izzy', 'prince']]);
+  i2.send({ t: 'profile', name: 'Izzy', avatar: '"><img src=x>' });
+  assert.equal((await i1.until(m => m.players?.[1])).players[1].avatar, 'prince', 'an icon id that is not a plain word keeps the old icon');
+  i2.ws.close(); // the new name is the seat now: the same device takes it back after a refresh
+  const i3 = player();
+  await i3.open;
+  i3.send({ t: 'join', name: 'Izzy', room: ic, id: 'i2', avatar: 'prince' });
+  assert.equal((await i3.until(m => m.players)).players.length, 2, 'rejoining under the new name takes the same seat');
   i1.send({ t: 'leave' });
 
   // two stealers can't take the same gap: the second would only lose a steal

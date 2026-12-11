@@ -60,6 +60,8 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 - **Two game modes**, picked by the host in Settings:
   - **Timeline:** take turns dropping each song into your own timeline, with steals.
   - **Bullseye:** everyone hears the song and swipes a year ruler at the same time. Spot on is 25 points (20 plus a 5-point bullseye bonus), then every year closer is worth more: 1 off 16, 2 off 14, 3 off 12, down to 1 point at 14 off (15+ scores nothing). First to 100 wins. The reveal drops everyone's pin, with their face and name, on a ruler, then the real year. There's no separate round summary: the ruler stays up, each player's points slide into the standings below, and the rows re-sort by place. The drumroll only plays for the round that wins the game, and that round's ruler shows before the winner screen.
+- **Changed your mind?** In the lobby, tap your name (the **Edit** pill under the Ready button) to pick a different name or icon. The same rules as joining apply: the name and the icon must be free in that room. A refresh after that keeps the new name.
+- **No frozen buttons:** Create room, Join room and Open the TV lobby show a spinner while the server answers. If it doesn't answer within 15 seconds, the button comes back with a message to try again.
 - **Ready up:** in the lobby every player taps Ready (it pulses until they do); the host's Start button lights up once everyone is ready.
 - **TV podium:** at the end of a game the TV reveals 3rd, then 2nd, then the winner, Kahoot style.
 - **Phones as controllers:** host a room, share the link, and play together with live updates.

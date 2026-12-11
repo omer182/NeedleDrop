@@ -599,6 +599,18 @@ wss.on('connection', (ws, req) => {
       return kick(room, String(m.name ?? ''), me, ip);
     }
 
+    // lobby: change your own name or icon (regretted the first pick). Same rules as joining: a free name, a known-shape icon nobody else has
+    if (m.t === 'profile' && room.phase === 'lobby') {
+      const name = String(m.name ?? '').trim().slice(0, 20);
+      let avatar = String(m.avatar ?? '');
+      if (!AVATAR.test(avatar)) avatar = me.avatar;
+      if (!name) return err('Pick a name');
+      if (room.players.some(q => q !== me && q.name === name)) return err(`"${name}" is already in this room. Pick another name`);
+      if (avatar && takenIcons(room, me).includes(avatar)) return ws.send(JSON.stringify({ error: 'Someone in this room already has that icon. Pick another one', taken: takenIcons(room, me) }));
+      Object.assign(me, { name, avatar });
+      return broadcast(room);
+    }
+
     // lobby: each player taps Ready; the host (always ready) can start once everyone still here is
     if (m.t === 'ready' && room.phase === 'lobby' && room.players[0] !== me) {
       room.votes ??= new Set();
