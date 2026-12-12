@@ -1,6 +1,6 @@
 {
   "name": "needle-drop",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Multiplayer music timeline party game: hear a song, drop it in the right year. Phones in the browser, optional TV mode.",
   "license": "MIT",
   "type": "module",

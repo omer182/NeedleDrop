@@ -2,7 +2,7 @@ FROM node:24-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js index.html drumroll.mp3 songs.json songs-he.json songs-rock.json ./
+COPY server.js index.html drumroll.mp3 og.jpg songs.json songs-he.json songs-rock.json ./
 COPY fonts ./fonts
 ARG GIT_SHA=
 ENV PORT=3000 GIT_SHA=$GIT_SHA

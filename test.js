@@ -17,7 +17,7 @@ function serve(env) {
     });
   });
 }
-const srv = await serve({ PORT, COUNTDOWN: 600, FIRST: 0 });
+const srv = await serve({ PORT, COUNTDOWN: 600, FIRST: 0, MODE: 'timeline' }); // most of these tests play Timeline; real rooms default to Bullseye
 
 function player() { return player2(PORT); }
 // lobby: the guests tap Ready, and the host sees it before starting
@@ -129,7 +129,7 @@ try {
 
   // game over -> players vote for another round -> host starts it (WIN=1: the first card won ends the game.
   // X takes the gap before their starting card and Y steals the one after it, so one of them always wins it)
-  const srv2 = await serve({ PORT: PORT + 1, WIN: 1, COUNTDOWN: 0, FIRST: 0 });
+  const srv2 = await serve({ PORT: PORT + 1, WIN: 1, COUNTDOWN: 0, FIRST: 0, MODE: 'timeline' });
   const x = player2(PORT + 1), yy = player2(PORT + 1);
   await Promise.all([x.open, yy.open]);
   x.send({ t: 'join', name: 'X' });
@@ -146,19 +146,39 @@ try {
   assert.ok(over.players.some(p => p.score === 1), 'one card won ends a WIN=1 game');
   yy.send({ t: 'vote' });
   assert.equal((await x.until(m => m.players[1].ready)).players[1].ready, true, 'vote is broadcast');
+  // a newcomer can join while the winner screen is up: they wait for the next game, outside the last one's standings
+  const z = player2(PORT + 1);
+  await z.open;
+  z.send({ t: 'join', name: 'Zed', room: code2, id: 'zed' });
+  const zl = await z.until(m => m.players?.length === 3);
+  assert.equal(zl.phase, 'over');
+  assert.deepEqual(zl.players.map(p => p.late), [false, false, true], 'only the newcomer is marked late');
+  assert.equal(zl.players[2].score, 0);
+  assert.deepEqual(zl.final.map(p => p.name), ['X', 'Y'], 'the frozen result is the game that was played');
+  x.send({ t: 'start' }); // the newcomer hasn't said they're in yet
+  assert.match((await x.until(m => m.error)).error, /Waiting for Zed/);
+  z.send({ t: 'profile', name: 'Zoe' }); // their lobby works, Edit included
+  await x.until(m => m.players[2]?.name === 'Zoe');
+  z.send({ t: 'ready' }); // the lobby's Ready counts as a vote for the next game
+  assert.equal((await x.until(m => m.players[2]?.ready)).players[2].ready, true);
   // host changes the rules between games; values are clamped; others can't
   yy.send({ t: 'settings', tokens: 9 });
   assert.match((await yy.until(m => m.error)).error, /Only the host/);
   x.send({ t: 'settings', tokens: 5, steal: 99, win: 'lots' });
   const set = await yy.until(m => m.settings?.tokens === 5);
-  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60, place: 30, target: 100, guess: 20, music: 'mix', mode: 'timeline' }, 'clamped, junk ignored');
+  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60, place: 30, songs: 10, guess: 20, music: 'mix', mode: 'timeline' }, 'clamped, junk ignored');
   x.send({ settings: 1, t: 'settings', music: 'k-pop' });
+  x.send({ t: 'settings', music: 'rock,intl,polka' }); // a few lists: kept in a fixed order, junk dropped
+  assert.equal((await yy.until(m => m.settings?.music !== 'mix')).settings.music, 'intl,rock');
+  x.send({ t: 'settings', music: 'he,intl,rock' }); // every list picked is just Mix
+  assert.equal((await yy.until(m => m.settings?.music === 'mix')).settings.music, 'mix');
   x.send({ t: 'settings', music: 'he' }); // Israeli songs only
   assert.equal((await yy.until(m => m.settings?.music !== 'mix')).settings.music, 'he', 'song pool setting, junk ignored');
   x.send({ t: 'start' });
   const again = await yy.until(m => m.phase === 'loading');
   assert.equal(again.players[1].ready, false, 'votes reset for the new game');
   assert.equal(again.players[1].tokens, 5, 'new game uses the new steal count');
+  assert.deepEqual(again.players.map(p => [p.name, p.late]), [['X', false], ['Y', false], ['Zoe', false]], 'the newcomer plays the next game');
   const heg = await yy.until(m => m.phase === 'guess');
   assert.ok(heg.current.preview.startsWith('https://'), 'Israeli pool plays a pinned track');
   assert.match(heg.players[0].cards[0].artist, /[֐-׿]/, 'starting card comes from the Israeli list');
@@ -305,13 +325,14 @@ try {
   await y1.until(m => m.players?.length === 2);
   y2.send({ t: 'settings', mode: 'years' }); // only the host
   assert.match((await y2.until(m => m.error)).error, /Only the host/);
-  y1.send({ t: 'settings', mode: 'years', target: 60 });
+  y1.send({ t: 'settings', mode: 'years', songs: 99 });
   const ys = await y1.until(m => m.settings?.mode === 'years');
-  assert.equal(ys.win, 60, 'win = points target');
+  assert.equal(ys.win, 30, 'win = songs in the game, clamped');
   await readyUp(y1, y2);
   y1.send({ t: 'start' });
   const yg = await y1.until(m => m.phase === 'guess');
   assert.equal(yg.current.year, undefined, 'year hidden while guessing');
+  assert.equal(yg.round, 1, 'song 1 of the game');
   assert.deepEqual(yg.players.map(p => p.cards.length), [0, 0], 'no starting cards');
   assert.ok(yg.placeLeft > 15000 && yg.placeLeft <= 20000, 'everyone gets the guess time');
   y1.send({ t: 'year', year: 1990 });
@@ -407,6 +428,42 @@ try {
   await new Promise(r => setTimeout(r, 300));
   look.send({ t: 'ping' });
   await look.until(m => m.pong);
+  // a whole Bullseye game: a fixed number of songs, then the most points wins. The last song gets the drumroll,
+  // and the winner screen keeps its result when the winner leaves
+  const srv4 = await serve({ PORT: PORT + 3, COUNTDOWN: 0, YEAR_REVEAL: 200, SUSPENSE: 100 });
+  const bz = ['B1', 'B2', 'B3'].map(() => player2(PORT + 3));
+  await Promise.all(bz.map(b => b.open));
+  bz[0].send({ t: 'join', name: 'B1', id: 'b1', settings: { songs: 5 } });
+  const { code: bc } = await bz[0].until(m => m.code);
+  bz[1].send({ t: 'join', name: 'B2', room: bc, id: 'b2' });
+  bz[2].send({ t: 'join', name: 'B3', room: bc, id: 'b3' });
+  assert.equal((await bz[0].until(m => m.players?.length === 3)).settings.mode, 'years', 'Bullseye is the default game');
+  await readyUp(bz[0], bz[1], bz[2]);
+  bz[0].send({ t: 'start' });
+  const rounds = [];
+  let br;
+  for (let r = 1; r <= 5; r++) {
+    const g = await bz[0].until(m => m.phase === 'guess' && m.round === r);
+    rounds.push(g.round);
+    bz.forEach((b, i) => b.send({ t: 'year', year: g.span[0] + 20 + i * 7 })); // different guesses, so points differ
+    br = await bz[0].until(m => m.phase === 'reveal' && m.round === r);
+    assert.equal(br.result.final, r === 5, r === 5 ? 'the last song ends the game' : 'not over before the last song');
+    assert.equal(br.suspenseLeft > 0, r === 5, 'the drumroll is for the last song only');
+  }
+  assert.deepEqual(rounds, [1, 2, 3, 4, 5]);
+  assert.ok(br.matchPoint.length >= 1, 'the drumroll names who can still finish first');
+  const bo = await bz[1].until(m => m.phase === 'over');
+  const ranked = bo.players.map(p => [p.name, p.score]).toSorted((a, b) => b[1] - a[1]);
+  assert.deepEqual(bo.final.map(p => [p.name, p.score]).toSorted((a, b) => b[1] - a[1]), ranked, 'the result is the scores after the last song');
+  const leader = bz[bo.players.findIndex(p => p.name === ranked[0][0])];
+  leader.send({ t: 'leave' }); // the winner walks off (if it's the host, the room closes: skip the check then)
+  if (leader !== bz[0]) {
+    const after = await bz.find(b => b !== leader && b !== bz[0]).until(m => m.players?.length === 2);
+    assert.equal(after.phase, 'over');
+    assert.deepEqual(after.final.map(p => p.name), bo.final.map(p => p.name), 'leaving the winner screen changes nobody\'s place');
+  }
+  srv4.kill();
+
   // rooms are capped (per address and in total), and wrong codes run out: no filling the server, no guessing codes
   const srv3 = await serve({ PORT: PORT + 2, MAX_ROOMS: 3, MISSES_PER_IP: 5 });
   const many = Array.from({ length: 5 }, () => player2(PORT + 2));
