@@ -608,11 +608,26 @@
   .tvcta:hover .go { translate: 4px 0; }
   .qr { text-align: center; margin-top: 20px; }
   /* Daily challenge: its menu card, the crowd's guesses on the reveal ruler, and the results page */
-  .dcta { background: linear-gradient(#1b1729, #1b1729) padding-box, linear-gradient(135deg, var(--gold), var(--accent)) border-box; box-shadow: 0 12px 30px -14px var(--accent); }
+  .dcta { margin: 0 0 14px; background: linear-gradient(#1b1729, #1b1729) padding-box, linear-gradient(135deg, var(--gold), var(--accent)) border-box; box-shadow: 0 12px 30px -14px var(--accent); }
   .dcta:hover { box-shadow: 0 16px 36px -12px var(--accent); }
   .dcta .tvic { background: linear-gradient(135deg, rgba(255,200,87,.3), rgba(255,77,141,.3)); } .dcta .go { color: var(--gold); }
   .dcta small b { display: inline; font: inherit; color: var(--ink); font-weight: 800; }
   body.daily .everyone, body.daily .yreacts { display: none !important; }
+  /* the daily's own scoreboard: your total, big, and a box per song with what it scored */
+  .dtotal { display: none; }
+  body.daily .dtotal { display: grid; justify-items: center; gap: 10px; margin: 16px 0 0; padding: 14px 14px 16px; border-radius: 20px; background: #ffffff0d; box-shadow: 0 0 0 1px var(--line); }
+  .dtotal .tot { display: flex; align-items: baseline; gap: 8px; }
+  .dtotal .tot small { font: 800 12px Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .dtotal .tot b { font: 800 48px/1 var(--display); letter-spacing: -.03em; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .dtotal .tot em { font: 800 15px var(--display); font-style: normal; color: var(--dim); }
+  .dtotal .add { font: 800 20px var(--display); color: var(--ok); animation: dAdd 1.6s ease-out both; } .dtotal .add.neg { color: var(--bad); }
+  @keyframes dAdd { 0% { opacity: 0; translate: 0 12px; scale: .6; } 15% { opacity: 1; translate: 0 0; scale: 1.15; } 30% { scale: 1; } 100% { opacity: 1; } }
+  .dslots { display: grid; grid-template-columns: repeat(var(--n, 10), 1fr); gap: 5px; width: 100%; max-width: 420px; }
+  .dslots span { height: 34px; border-radius: 9px; display: grid; place-items: center; font: 800 12px var(--display); color: #fff; background: #ffffff0f; box-shadow: inset 0 0 0 1px #ffffff14; }
+  .dslots .bull { background: linear-gradient(135deg, var(--gold), #f0a040); color: #3a2a00; } .dslots .close { background: #22b884; } .dslots .near { background: #c9a227; }
+  .dslots .far { background: #c4475a; } .dslots .miss { background: #2a2536; color: var(--dim); }
+  .dslots .now { box-shadow: inset 0 0 0 2px #fff; animation: lastGlow 1.2s ease-in-out infinite alternate; }
+  .dslots .new { animation: dSlot .5s cubic-bezier(.3,1.6,.5,1); } @keyframes dSlot { from { scale: .3; opacity: 0; } }
   .yr-ruler .crowd { position: absolute; bottom: 28px; width: 8px; translate: -50% 0; height: calc(4px + var(--n) * 8px); max-height: 64px; border-radius: 4px 4px 1px 1px;
     background: linear-gradient(#5ec8ff, rgba(94,200,255,.35)); box-shadow: 0 0 10px rgba(94,200,255,.45); animation: fadein .6s .9s backwards; }
   .yr-ruler .crowdkey { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font: 700 11px Inter, sans-serif; color: var(--dim); }
@@ -1015,10 +1030,10 @@
     <h1 class="title">Needle <span style="color:var(--accent)">Drop</span></h1>
     <div id="menu">
       <p class="tag">Hear a song. Guess the year. The closest guess takes the points, or build your timeline and steal from friends.</p>
+      <button class="tvcta dcta hidden" id="dailyBtn"><span class="tvic" id="dailyIc"></span><span><b>Daily challenge</b><small id="dailySub">10 songs, the same for everyone today</small></span><span class="go" id="dailyGo"></span></button>
       <button class="btn" id="hostBtn">Host a game</button>
       <button class="btn ghost" id="joinMenuBtn" style="margin-top:12px">Join a game</button>
       <button class="tvcta" id="tvBtn"><span class="tvic" id="tvIc"></span><span><b>TV mode</b><small>Big screen plays the music, phones are the remotes</small></span><span class="go" id="tvGo"></span></button>
-      <button class="tvcta dcta hidden" id="dailyBtn"><span class="tvic" id="dailyIc"></span><span><b>Daily challenge</b><small id="dailySub">10 songs, the same for everyone today</small></span><span class="go" id="dailyGo"></span></button>
       <p class="credit">Built by Rio · <a href="https://ko-fi.com/riothefirst" target="_blank" rel="noopener noreferrer">☕ Support</a></p>
     </div>
     <div id="setup" class="hidden">
@@ -1101,6 +1116,7 @@
     <div class="tl-head"><span class="kicker" style="margin:0" id="tlName"></span><span class="kicker" style="margin:0" data-ic-mid="arrowR">older|newer</span><span class="kicker" style="margin:0" id="tlCount"></span></div>
     <div class="tl" id="tl"><div class="track" id="track"></div></div>
 
+    <div class="dtotal" id="dScore"></div>
     <div class="everyone"><p class="kicker" id="everyKicker">Players · cards · steals left</p>
     <div id="others"></div></div>
     </div>
@@ -3132,7 +3148,6 @@
     if (!r.ok && !d.error) d.error = 'Something went wrong. Try again';
     return d;
   }
-  const MARK = { bull: '🎯', close: '🟩', near: '🟨', far: '🟥', miss: '⬛' };
   // the menu card: hidden if the server has no daily, otherwise today's score once you've played
   async function dailyCard(force, resume) {
     if (!force && Date.now() - dlyAt < 30000) return;
@@ -3187,12 +3202,25 @@
     state = dailyState(d);
     placeDeadline = Date.now() + (state.placeLeft ?? 0); stealDeadline = Date.now();
     render();
+    dailyScore(d);
     clearTimeout(dNextT);
     const nb = $('nextBtn'), reveal = state.phase === 'reveal', last = d.state === 'done';
     nb.classList.toggle('hidden', !reveal);
     nb.classList.toggle('cta', reveal);
     nb.textContent = last ? 'See the leaderboard' : `Next song · ${state.turn + 2} of ${d.songs}`;
-    if (reveal && !last) dNextT = setTimeout(dailyNext, 8000); // like a party round: the next song comes by itself (or tap to go sooner)
+    if (reveal) dNextT = setTimeout(() => last ? showDailyResults(dly) : dailyNext(), last ? 5000 : 8000); // the last answer, then the leaderboard by itself // like a party round: the next song comes by itself (or tap to go sooner)
+  }
+  // your total and a box per song; right after a song lands its points pop in ("+12") and its box fills
+  let dShown = null; // the score we last drew, so the pop plays once per song
+  function dailyScore(d) {
+    const marks = d.me.marks ?? [], n = d.songs, reveal = state.phase === 'reveal', fresh = reveal && dShown !== marks.length;
+    const last = marks.at(-1), add = fresh && last ? `<span class="add${last.pts < 0 ? ' neg' : ''}">${last.pts < 0 ? '−' : '+'}${Math.abs(last.pts)}</span>` : '';
+    $('dScore').innerHTML = `<div class="tot"><small>Your score</small><b>${d.me.points}</b><em>pts</em>${add}</div>
+      <div class="dslots" style="--n:${n}">${Array.from({ length: n }, (_, i) => {
+        const m = marks[i];
+        return m ? `<span class="${m.t}${fresh && i === marks.length - 1 ? ' new' : ''}">${m.t === 'miss' ? '–' : m.pts}</span>` : `<span class="${!reveal && i === marks.length ? 'now' : ''}"></span>`;
+      }).join('')}</div>`;
+    dShown = reveal ? marks.length : null;
   }
   async function dailyNext() {
     if (dlyBusy || !state?.daily) return;
@@ -3237,7 +3265,7 @@
       <details class="dmine"><summary>Your ${d.songs} songs</summary>${songs}</details>
       <button class="btn cta" id="dShare">Share my score</button>
       <p class="dnext" id="dNext"></p>
-      <button class="back" id="dBack">${icon('arrowL')}Back</button>`;
+      <button class="back" id="dBack">${icon('arrowL')}Main menu</button>`;
     $('dres').classList.remove('hidden');
     const until = Date.now() + d.nextIn;
     clearInterval(dClockT);
@@ -3249,8 +3277,7 @@
     tick(); dClockT = setInterval(tick, 20000);
     $('dBack').onclick = () => showForm(null);
     $('dShare').onclick = async () => {
-      const marks = (d.rows.find(r => r.me)?.marks ?? []).map(m => MARK[m]).join('');
-      const text = `Needle Drop · Daily challenge · ${d.me.points} pts\n${marks}\n${location.origin}`;
+      const text = `I scored ${d.me.points} points in today's Needle Drop daily challenge 🎧 Can you beat me?\n${location.origin}`;
       if (navigator.share && matchMedia('(pointer: coarse)').matches) return navigator.share({ text }).catch(() => {});
       if (!navigator.clipboard) return prompt('Copy your score:', text);
       await navigator.clipboard.writeText(text);

@@ -108,7 +108,7 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
     const base = { on: true, date: day.date, songs: SONGS, nextIn: msToNextDay(), span, guessMs: GUESS_MS, doubleDowns: DOUBLE_DOWNS };
     if (!t) return { ...base, state: 'new', players: ranked(day).length };
     settle(t, day);
-    const mine = { name: t.name, avatar: t.avatar, points: t.points, dd: t.dd, n: t.i };
+    const mine = { name: t.name, avatar: t.avatar, points: t.points, dd: t.dd, n: t.i, marks: t.guesses.map(g => ({ t: tier(g.off), pts: g.pts })) };
     if (t.done) return { ...base, state: 'done', me: mine, ...board(day, t), history: t.guesses.map((g, n) => reveal(t, day, n)) };
     return { ...base, state: 'play', me: mine, song: t.shownAt ? songMsg(t, day) : null, last: t.i ? reveal(t, day, t.i - 1) : null };
   }
