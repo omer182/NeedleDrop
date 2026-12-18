@@ -411,6 +411,13 @@
   .ddtag .ic { height: 11px; } .ddtag.lost { background: #ff5d6c; color: #fff; } .ddtag.won { background: var(--ok); }
   #ddBtn { flex: none; width: auto; padding: 17px 16px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
   #ddBtn .ic { height: 18px; } #ddBtn small { font-weight: 600; opacity: .7; }
+  #hintBtn { margin-top: 8px; padding: 7px 14px; border: 0; border-radius: 99px; background: rgba(255,209,102,.12); box-shadow: inset 0 0 0 1px rgba(255,209,102,.55); color: var(--gold);
+    font: 700 13px Inter, sans-serif; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  #hintBtn .ic { height: 14px; } #hintBtn small { font-weight: 600; opacity: .75; }
+  /* half the time gone and still no answer: the hint pops once, then keeps a slow pulse */
+  #hintBtn.pop { animation: hint-pop .6s cubic-bezier(.3,1.7,.5,1), hint-pulse 1.5s ease-in-out .6s infinite; }
+  @keyframes hint-pop { 40% { scale: 1.25; rotate: -4deg; } 70% { scale: .96; rotate: 3deg; } }
+  @keyframes hint-pulse { 50% { scale: 1.06; background: rgba(255,209,102,.24); box-shadow: inset 0 0 0 1px var(--gold), 0 0 18px rgba(255,209,102,.5); } }
   #ddBtn.on { background: linear-gradient(90deg, #ffd166, #ff9f43); color: #1a1206; box-shadow: 0 0 26px #ffb34788; animation: cta 1.6s ease-in-out infinite; }
   #lockBtn.dd { background: linear-gradient(90deg, #ff9f43, #ff4f8b); }
   .pin.dd .pts::after { content: '2×'; margin-left: 4px; font-size: .6em; color: #ffb347; }
@@ -1207,6 +1214,7 @@
       <div class="year" id="year">????</div>
       <div class="np-title" id="npTitle"></div>
       <div class="np-artist" id="npArtist"></div>
+      <button class="hidden" id="hintBtn"></button>
     </div>
     <div class="status"><span class="eq"><i></i><i></i><i></i><i></i></span><span id="status"></span></div>
     <div class="bar hidden" id="barWrap"><i id="bar"></i></div>
@@ -1452,6 +1460,7 @@
   const IC_PAL = { c: 'currentColor', k: '#15121f', y: '#ffd166', o: '#ff9f43', w: '#fff', r: '#ff5d6c', b: '#5ec8ff', v: '#7c5cff', g: '#2ee6a6', p: '#ff4f8b', d: '#4b4563', s: '#9e98b8', G: '#d9902f', S: '#f1c27d', h: '#c68642', R: '#e63946', D: '#a4161a' };
   const ICONS = {
     pencil: ['......w.', '.....www', '....www.', '...www..', '..www...', '.www....', '.ww.....', 'w.......'],
+    bulb: ['..yyyy..', '.yywwyy.', '.ywyyyy.', '.yyyyyy.', '..yyyy..', '..GGGG..', '...cc...'],
     coin: ['..GGGG..', '.GyyyyG.', 'GyywyyyG', 'GywyyyyG', 'GyyyyyyG', 'GyyyyyGG', '.GGyyGG.', '..GGGG..'],
     crown: ['y...y...y', 'yy.yyy.yy', 'yyyyyyyyy', 'yryybyyry', 'yyyyyyyyy', 'GGGGGGGGG'],
     trophy: ['..yyyyyyyy..', 'yyywyyyyyGyy', 'y.ywyyyyyG.y', 'y.ywyyyyyG.y', '.yywyyyyyGy.', '...ywyyyGG..', '....yyyG....', '.....yG.....', '.....yG.....', '...yyyyGG...', '..GGGGGGGG..'],
@@ -2041,6 +2050,7 @@
   const winners = () => { const best = Math.max(...played().map(p => p.score)); return played().filter(p => p.score === best); };
 
   function statusText() {
+    if (state.hint) return `${icon('note')} <b>${esc(state.hint.title)}</b> · ${esc(state.hint.artist)} · ${Math.max(0, Math.ceil(((state.phase === 'steal' ? stealDeadline : placeDeadline) - Date.now()) / 1000))}s`;
     const { phase, players, turn, you, result } = state, me = players[you] ?? WATCHER, mine = turn === you;
     const active = { ...players[turn], name: esc(players[turn]?.name ?? '') }, thief = esc(result?.thief ?? '');
     const secs = Math.max(0, Math.ceil((stealDeadline - Date.now()) / 1000));
@@ -2092,6 +2102,7 @@
     const { phase, players, you, turn, current, result, win, code } = state;
     const entered = phase !== prev.phase || turn !== prev.turn; // a new step started: run effects once
     if (entered) pick = peek = null;
+    drawHint();
     if (entered && phase === 'guess') guessFrom = Date.now(); // Lock it in waits a beat: a double tap on "Next song" mustn't lock in the last year
     // someone else just stole the gap you had picked: it's not yours to take anymore
     if (pick !== null && phase === 'steal' && state.steals.some(s => s.index === pick)) pick = null;
@@ -2296,7 +2307,10 @@
 
   // rules panel. The server clamps values, the disabled buttons just show where the limits are.
   const RULE_UI = [['win', 'Cards to win', v => v, 1, 3, 20, 'timeline'], ['tokens', 'Steals each', v => v || 'Off', 1, 0, 10, 'timeline'], ['steal', 'Time to steal', v => `${v}s`, 5, 5, 60, 'timeline'],
-    ['place', 'Time to place', v => `${v}s`, 5, 10, 60, 'timeline'], ['songs', 'Songs per game', v => v, 5, 5, 30, 'years'], ['guess', 'Time to guess', v => `${v}s`, 5, 10, 40, 'years']];
+    ['place', 'Time to place', v => `${v}s`, 5, 10, 60, 'timeline'], ['songs', 'Songs per game', v => v, 5, 5, 30, 'years'], ['guess', 'Time to guess', v => `${v}s`, 5, 10, 40, 'years'],
+    ['doubles', 'Double downs', (v, S) => v >= S.songs ? 'Every song' : v || 'Off', 1, 0, 30, 'years'], ['hints', 'Hints each', v => v || 'Off', 1, 0, 30]]; // no mode = both
+  // never more double downs or hints than songs (the server caps them the same way)
+  const songCap = (k, S) => k === 'doubles' || k === 'hints' ? S.songs : Infinity;
   const MODES = [['timeline', 'Timeline'], ['years', 'Bullseye']];
   const MUSIC = [['mix', 'Mix'], ['intl', 'Global'], ['he', 'Israeli'], ['rock', 'Rock']];
   // Mix = every list. From Mix, a tap on a list plays just that one; then more lists can be added (or taken away),
@@ -2313,17 +2327,18 @@
   }
   const musicName = music => music === 'mix' ? 'Mix' : music.split(',').map(k => MUSIC.find(([x]) => x === k)?.[1] ?? k).join(' + ');
   const howtoHtml = () => {
-    const { win, tokens, place, steal, songs, guess, mode } = state.settings;
+    const { win, tokens, place, steal, songs, guess, mode, doubles, hints } = state.settings;
+    const hintLi = hints ? `<li>${icon('bulb')}<span><b>Stuck?</b> A hint tells you the song's name and artist. ${hints} each.</span></li>` : '';
     if (mode === 'years') return `<p class="kicker">How to play · Bullseye</p><ol>
       <li>${icon('note')}<span><b>A song plays</b> and everyone guesses at the same time.</span></li>
       <li>${icon('vinyl')}<span><b>Swipe the ruler</b> to the year you think it came out, and lock it in. ${guess}s.</span></li>
       <li>${icon('crown')}<span><b>Spot on = 25 points.</b> Every year closer earns more: 1 off 16, 2 off 14, 3 off 12… down to 1 point at 14 off.</span></li>
-      <li>${icon('fire')}<span><b>Double down</b> twice a game: spot on wins 30, anything else costs you 5.</span></li>
+      ${doubles ? `<li>${icon('fire')}<span><b>Double down</b> ${doubles >= songs ? 'on any song' : doubles === 1 ? 'once a game' : doubles === 2 ? 'twice a game' : `${doubles} times a game`}: spot on wins 30, anything else costs you 5.</span></li>` : ''}${hintLi}
       <li>${icon('trophy')}<span><b>${songs} songs.</b> The most points after the last one wins.</span></li></ol>`;
     return `<p class="kicker">How to play</p><ol>
       <li>${icon('note')}<span><b>A song plays</b> for everyone. Guess what year it's from.</span></li>
       <li>${icon('vinyl')}<span><b>On your turn</b>, drop it into your timeline, before, between or after your years. ${place}s to decide.</span></li>
-      ${tokens ? `<li>${icon('mask')}<span><b>Think they're wrong?</b> Steal another gap within ${steal}s. Right gap, and the card is yours and you keep the steal. Miss, and it's gone. ${tokens} steal${tokens > 1 ? 's' : ''} each, plus one more for every 3 right in a row.</span></li>` : ''}
+      ${tokens ? `<li>${icon('mask')}<span><b>Think they're wrong?</b> Steal another gap within ${steal}s. Right gap, and the card is yours and you keep the steal. Miss, and it's gone. ${tokens} steal${tokens > 1 ? 's' : ''} each, plus one more for every 3 right in a row.</span></li>` : ''}${hintLi}
       <li>${icon('trophy')}<span><b>First to win ${win} cards</b> wins. Your starting card doesn't count.</span></li></ol>`;
   };
   const MODE_MINI = [['timeline', 'Timeline', 'vinyl', 'Build your timeline'], ['years', 'Bullseye', 'crown', 'Guess the year']];
@@ -2340,9 +2355,9 @@
           return `<button data-mode="${k}" class="${S.mode === k ? 'on' : ''}" ${full ? 'disabled' : ''}>${icon(ic)}<b>${l}</b><small>${full ? 'Up to 4 players' : sub}</small></button>`; }).join('')}</div>`
       : `<div><span>Mode</span><b class="val">${MODES.find(([k]) => k === S.mode)?.[1] ?? 'Timeline'}</b></div>`}<div><span>Music</span>${edit
       ? `<span class="seg music">${MUSIC.map(([k, l]) => `<button data-music="${k}" class="${musicOn(S.music, k) ? 'on' : ''}" aria-pressed="${musicOn(S.music, k)}">${l}</button>`).join('')}</span>`
-      : `<b class="val">${esc(musicName(S.music))}</b>`}</div>${RULE_UI.filter(r => r[6] === S.mode).map(([k, label, fmt, step, min, max]) => {
+      : `<b class="val">${esc(musicName(S.music))}</b>`}</div>${RULE_UI.filter(r => !r[6] || r[6] === S.mode).map(([k, label, fmt, step, min, max]) => {
     const v = S[k], btn = (d, txt, off) => edit ? `<button data-set="${k}" data-d="${d}" aria-label="${label} ${txt === '+' ? 'up' : 'down'}" ${off ? 'disabled' : ''}>${txt}</button>` : '';
-    return `<div><span>${label}</span>${btn(-step, '−', v <= min)}<b>${fmt(v)}</b>${btn(step, '+', v >= max)}</div>`;
+    return `<div><span>${label}</span>${btn(-step, '−', v <= min)}<b>${fmt(v, S)}</b>${btn(step, '+', v >= Math.min(max, songCap(k, S)))}</div>`;
   }).join('')}</div>`;
   addEventListener('click', e => {
     if (e.target.closest('#setup')) return setupClick(e);
@@ -2357,7 +2372,7 @@
   });
 
   // hosting starts here: pick the game and its rules, then your name. Remembered for next time
-  const HOST_DEF = { win: 10, tokens: 3, steal: 15, place: 30, songs: 10, guess: 20, music: 'mix', mode: 'years' };
+  const HOST_DEF = { win: 10, tokens: 3, steal: 15, place: 30, songs: 10, guess: 20, doubles: 30, hints: 3, music: 'mix', mode: 'years' };
   let draft = { ...HOST_DEF };
   // hostSettings2: Bullseye became the default, so settings saved before that (always saved, picked or not) start on Bullseye once
   try { draft = localStorage.hostSettings2 ? { ...HOST_DEF, ...JSON.parse(localStorage.hostSettings2) } : { ...HOST_DEF, ...JSON.parse(localStorage.hostSettings || '{}'), mode: 'years' }; } catch {}
@@ -2377,7 +2392,12 @@
     const pk = e.target.closest('[data-pick]'), b = e.target.closest('[data-set]'), mu = e.target.closest('[data-music]');
     if (pk) draft.mode = pk.dataset.pick;
     else if (mu) draft.music = pickMusic(draft.music, mu.dataset.music);
-    else if (b) { const [, , , , min, max] = RULE_UI.find(r => r[0] === b.dataset.set); draft[b.dataset.set] = Math.max(min, Math.min(max, draft[b.dataset.set] + +b.dataset.d)); }
+    else if (b) {
+      const k = b.dataset.set, [, , , , min, max] = RULE_UI.find(r => r[0] === k), everySong = draft.doubles >= draft.songs;
+      draft[k] = Math.max(min, Math.min(max, songCap(k, draft), Math.min(draft[k], songCap(k, draft)) + +b.dataset.d));
+      draft.hints = Math.min(draft.hints, songCap('hints', draft));
+      if (k === 'songs' && everySong) draft.doubles = RULE_UI.find(r => r[0] === 'doubles')[5]; // the most there is: still one for every song (the server caps it at the songs)
+    }
     else return;
     drawSetup();
   }
@@ -2598,14 +2618,25 @@
     for (let y = lo; y <= hi; y++) h += `<i class="${y % 10 ? y % 5 ? '' : 'mid' : 'big'}">${y % 5 ? '' : `<b>${y}</b>`}</i>`;
     $('rtrack').innerHTML = h;
   }
-  // Double down: a toggle next to Lock in. Spot on 30 points, anything else -5. Two per game
+  // Double down: a toggle next to Lock in. Spot on 30 points, anything else -5. As many per game as the room's rules say
   const drawDD = () => {
     const left = state?.players?.[state.you]?.dd ?? 0;
     $('ddBtn').classList.toggle('on', yDD);
-    $('ddBtn').innerHTML = `${icon('fire')}${yDD ? 'Doubled!' : 'Double down'} <small>${left} left</small>`;
+    const everySong = state?.settings?.doubles >= state?.settings?.songs; // one for every song: nothing to count
+    $('ddBtn').innerHTML = `${icon('fire')}${yDD ? 'Doubled!' : 'Double down'}${everySong ? '' : ` <small>${left} left</small>`}`;
     $('lockBtn').classList.toggle('dd', yDD);
     if (!$('lockBtn').classList.contains('hidden')) $('lockBtn').innerHTML = `Lock in · ${ypick ?? '…'}${yDD ? ' · 2×' : ''}`;
   };
+  // Hint: the song's name and artist in the status line, for whoever is deciding right now
+  function drawHint() {
+    const { phase, players, you, turn } = state, me = players[you], years = state.mode === 'years';
+    const deciding = me && !state.daily && (years ? phase === 'guess' && !me.acted : turn === you ? phase === 'guess' : phase === 'steal' && me.tokens > 0 && !me.acted);
+    $('hintBtn').classList.toggle('hidden', !deciding || !me.hints || !!state.hint);
+    $('hintBtn').innerHTML = `${icon('bulb')}Hint <small>${me?.hints ?? 0} left</small>`;
+    const total = (phase === 'steal' ? state.settings.steal : years ? state.settings.guess : state.settings.place) * 1000;
+    $('hintBtn').classList.toggle('pop', (phase === 'steal' ? stealDeadline : placeDeadline) - Date.now() < total / 2);
+  }
+  $('hintBtn').onclick = () => { pend($('hintBtn')); send({ t: 'hint' }); };
   $('ddBtn').onclick = () => { yDD = !yDD; navigator.vibrate?.(yDD ? [30, 40, 30] : 20); drawDD(); };
   const showYear = y => {
     if (y === ypick) return;
@@ -3482,6 +3513,7 @@
   }, { passive: false });
   setInterval(() => {
     if (state?.phase !== 'steal' && state?.phase !== 'guess') return;
+    drawHint();
     $('status').innerHTML = statusText();
     if (state.daily && yGuessing() && !autoLocked && Date.now() > placeDeadline + 300) { autoLocked = true; dailySend({ t: 'year', year: null }); } // never touched the ruler
     if (yGuessing() && yTouched && ypick != null && !autoLocked && Date.now() > placeDeadline - 800) { // spun the ruler but never locked: count it
@@ -3548,7 +3580,7 @@
   function dailyState(d) {
     const me = { name: d.me.name, avatar: d.me.avatar, score: d.me.points, dd: d.me.dd, online: true, acted: false, cards: [], tokens: 0 };
     const base = { daily: true, code: '', mode: 'years', span: d.span, win: d.songs, you: 0, players: [me], steals: [], tv: false,
-      settings: { guess: d.guessMs / 1000 }, stealLeft: 0, revealLeft: 0, startLeft: 0, suspenseLeft: 0 };
+      settings: { guess: d.guessMs / 1000, songs: d.songs, doubles: d.doubleDowns }, stealLeft: 0, revealLeft: 0, startLeft: 0, suspenseLeft: 0 };
     if (d.song) return { ...base, phase: 'guess', turn: d.song.n, current: { preview: d.song.preview }, placeLeft: d.song.left, result: null };
     const l = d.last;
     return { ...base, phase: 'reveal', turn: l.n, placeLeft: 0, revealAt: Date.now() + 7000,

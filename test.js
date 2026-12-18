@@ -179,7 +179,7 @@ try {
   assert.match((await yy.until(m => m.error)).error, /Only the host/);
   x.send({ t: 'settings', tokens: 5, steal: 99, win: 'lots' });
   const set = await yy.until(m => m.settings?.tokens === 5);
-  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60, place: 30, songs: 10, guess: 20, music: 'mix', mode: 'timeline' }, 'clamped, junk ignored');
+  assert.deepEqual(set.settings, { win: 1, tokens: 5, steal: 60, place: 30, songs: 10, guess: 20, doubles: 10, hints: 3, music: 'mix', mode: 'timeline' }, 'clamped, junk ignored');
   x.send({ settings: 1, t: 'settings', music: 'k-pop' });
   x.send({ t: 'settings', music: 'rock,intl,polka' }); // a few lists: kept in a fixed order, junk dropped
   assert.equal((await yy.until(m => m.settings?.music !== 'mix')).settings.music, 'intl,rock');
@@ -339,9 +339,14 @@ try {
   await y1.until(m => m.players?.length === 2);
   y2.send({ t: 'settings', mode: 'years' }); // only the host
   assert.match((await y2.until(m => m.error)).error, /Only the host/);
-  y1.send({ t: 'settings', mode: 'years', songs: 99 });
+  y1.send({ t: 'settings', mode: 'years', songs: 99, hints: 1 });
   const ys = await y1.until(m => m.settings?.mode === 'years');
   assert.equal(ys.win, 30, 'win = songs in the game, clamped');
+  assert.equal(ys.settings.doubles, 30, 'a double down for every song, also after the songs changed');
+  y1.send({ t: 'settings', songs: 20, doubles: 25 });
+  assert.equal((await y1.until(m => m.settings?.songs === 20)).settings.doubles, 20, 'never more double downs than songs');
+  y1.send({ t: 'settings', doubles: 4 });
+  await y1.until(m => m.settings?.doubles === 4);
   await readyUp(y1, y2);
   y1.send({ t: 'start' });
   const yg = await y1.until(m => m.phase === 'guess');
@@ -349,12 +354,18 @@ try {
   assert.equal(yg.round, 1, 'song 1 of the game');
   assert.deepEqual(yg.players.map(p => p.cards.length), [0, 0], 'no starting cards');
   assert.ok(yg.placeLeft > 15000 && yg.placeLeft <= 20000, 'everyone gets the guess time');
+  // a hint: the name and artist go to the one who asked, and never the year
+  y2.send({ t: 'hint' });
+  const [yh, yo] = await Promise.all([y2.until(m => m.hint), y1.until(m => m.players?.[1].hints === 0)]);
+  assert.ok(yh.hint.title && yh.hint.artist && yh.hint.year === undefined && yh.current.year === undefined, 'a hint = title and artist only');
+  assert.equal(yo.hint, undefined, 'nobody else gets the hint');
+  assert.equal(yh.players[1].hints, 0, 'the hint is spent');
   y1.send({ t: 'year', year: 1990 });
   const yw = await y2.until(m => m.players?.[0].acted);
   assert.equal(yw.phase, 'guess', 'waits for everyone');
   assert.equal(yw.result, null, "nobody sees anyone's guess yet");
   y1.send({ t: 'year', year: 2000 }); // a second guess is ignored
-  assert.equal(yg.players[1].dd, 2, 'two double downs each');
+  assert.equal(yg.players[1].dd, 4, 'as many double downs as the host set');
   y2.send({ t: 'year', year: 1500, dd: true }); // clamped to the ruler, and doubled down
   const yr = await y1.until(m => m.phase === 'reveal' || m.phase === 'over');
   const [yg1, yg2] = yr.result.guesses, real = yr.current.year;
@@ -367,7 +378,8 @@ try {
   assert.equal(yg2.dd, true);
   assert.equal(yg2.pts, off2 === 0 ? 30 : -5, 'double down: 30 spot on, -5 otherwise');
   assert.equal(yr.players[1].score, Math.max(0, yg2.pts), 'never below zero');
-  assert.equal(yr.players[1].dd, 1, 'one double down used');
+  assert.equal(yr.players[1].dd, 3, 'one double down used');
+  assert.equal(yr.hint, undefined, 'the hint ends with the song');
   y1.send({ t: 'leave' });
 
   // Bullseye rooms take up to 8; a room that size can't switch to Timeline (4 max)
@@ -459,6 +471,7 @@ try {
   for (let r = 1; r <= 5; r++) {
     const g = await bz[0].until(m => m.phase === 'guess' && m.round === r);
     rounds.push(g.round);
+    if (r === 1) assert.deepEqual(g.players.map(p => p.dd), bz.map(() => 5), 'by default a double down for every song, and no more');
     bz.forEach((b, i) => b.send({ t: 'year', year: g.span[0] + 20 + i * 7 })); // different guesses, so points differ
     br = await bz[0].until(m => m.phase === 'reveal' && m.round === r);
     assert.equal(br.result.final, r === 5, r === 5 ? 'the last song ends the game' : 'not over before the last song');
@@ -528,7 +541,7 @@ try {
   assert.ok(again.song.n === 1 && again.song.left <= ds.song.left, 'a refresh carries on with the same song');
   await sleep(2900);
   ds = await dget('anna1');
-  assert.ok(ds.song === null && ds.last.n === 1 && ds.last.guess === null && ds.last.pts === 0 && ds.me.dd === 2, 'out of time: no points, no double down spent');
+  assert.ok(ds.song === null && ds.last.n === 1 && ds.last.guess === null && ds.last.pts === 0 && ds.me.dd === 10, 'out of time: no points, no double down spent');
   answers.push(ds.last.year);
   assert.equal((await dpost('guess', { id: 'anna1', year: 1990 })).last.n, 1, 'a guess after the clock ran out changes nothing');
   for (let n = 2; n < 10; n++) {

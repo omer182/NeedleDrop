@@ -6,30 +6,18 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { createDaily } from './daily.js';
+import { applyRules, defaultRules, guessPoints } from './rules.js';
 
-// game rules: defaults, and the range the host may set them to in the lobby
-const RULES = {
-  win: { def: +process.env.WIN || 10, min: 3, max: 20 }, // cards won to win; the starting card doesn't count (tests use WIN=1)
-  tokens: { def: 3, min: 0, max: 10 }, // steals per player per game; 0 = no stealing
-  steal: { def: 15, min: 5, max: 60 }, // seconds the others get to steal after a placement
-  place: { def: 30, min: 10, max: 60 }, // seconds the active player gets to lock in a spot (30 = one song preview)
-  songs: { def: +process.env.SONGS || 10, min: 5, max: 30 }, // Bullseye: songs in a game; the most points after the last one wins
-  guess: { def: 20, min: 10, max: 40 }, // Bullseye: seconds everyone gets to pick a year
-};
 // game modes: 'timeline' = take turns dropping songs into your own timeline (steals and all);
 // 'years' = Bullseye: everyone hears the song and picks its year at the same time, closer = more points
 const MODES = ['timeline', 'years'];
-// Bullseye points by how many years off the guess is: spot on 20, then every year closer is worth more, 15+ off nothing
-const yearPoints = off => off == null ? 0 : [20, 16, 14, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1][off] ?? 0;
-// Bullseye double down: bet that you'll nail the exact year. Spot on: +10 on top; anything else: -5. A couple per game
-const DOUBLE_DOWNS = 2, DD_WIN = 10, DD_LOSE = 5, BULL_BONUS = 5; // spot on: +5 more without a double down, +10 with one; a missed double down scores -5
 const FINAL_REVEAL = 5500; // ms the last round's ruler shows before the winner screen
 const YEAR_REVEAL = +process.env.YEAR_REVEAL || 7000; // ms the Bullseye reveal (pins on the ruler, then the summary) stays up
 // which songs to deal: everything shuffled together, international hits (rock included), Israeli hits, or just rock
 const MUSIC = ['intl', 'he', 'rock']; // the song lists. A room plays one, several ('he,rock') or all of them ('mix')
 const MAX_PLAYERS = { timeline: 4, years: 8 }; // Timeline: everyone's timeline fits one TV screen. Bullseye only needs a row each
 const STREAK = 3; // right answers in a row on your own turns that earn an extra steal
-const defaults = () => ({ ...Object.fromEntries(Object.entries(RULES).map(([k, r]) => [k, r.def])), music: 'mix', mode: process.env.MODE === 'timeline' ? 'timeline' : 'years' }); // Bullseye unless MODE=timeline (the tests)
+const defaults = () => ({ ...defaultRules(), music: 'mix', mode: process.env.MODE === 'timeline' ? 'timeline' : 'years' }); // Bullseye unless MODE=timeline (the tests)
 const isYears = room => room.settings.mode === 'years';
 const PORT = process.env.PORT || 3000;
 const load = (file, he) => JSON.parse(readFileSync(new URL(file, import.meta.url)))
@@ -204,13 +192,12 @@ async function draw(room, avoid = new Set()) {
 }
 
 // the daily challenge: same 10 Bullseye songs for everyone today, one leaderboard (daily.js)
-const daily = createDaily({ pool: POOLS.mix, withPreview, yearPoints, BULL_BONUS, DD_WIN, DD_LOSE, DOUBLE_DOWNS, span: SPAN, songKey, shuffle });
+const daily = createDaily({ pool: POOLS.mix, withPreview, span: SPAN, songKey, shuffle });
 
 const REACTS = ['fire', 'heart', 'rock', 'skull', 'angry'];
 
-// clamp whatever the host asked for into the allowed rules
 function applySettings(room, m) {
-  for (const [k, r] of Object.entries(RULES)) if (Number.isFinite(m[k])) room.settings[k] = Math.max(r.min, Math.min(r.max, Math.round(m[k])));
+  applyRules(room.settings, m);
   const music = musicOf(m.music);
   if (music) room.settings.music = music;
   if (MODES.includes(m.mode) && room.players.length <= MAX_PLAYERS[m.mode]) room.settings.mode = m.mode; // can't squeeze 8 players into Timeline
@@ -236,7 +223,7 @@ function broadcast(room) {
   if (phase === 'over') room.final ??= room.players.filter(p => !p.late).map(p => ({ name: p.name, avatar: p.avatar, score: score(p) }));
   else room.final = null;
   const players = room.players.map(p => ({
-    name: p.name, avatar: p.avatar, cards: p.cards, score: score(p), tokens: p.tokens, streak: p.streak ?? 0, online: p.ws.readyState === 1, acted: !!room.acted?.has(p), ready: !!room.votes?.has(p), dd: p.dd ?? 0, late: !!p.late, doubled: !!room.yguess?.get(p)?.dd,
+    name: p.name, avatar: p.avatar, cards: p.cards, score: score(p), tokens: p.tokens, streak: p.streak ?? 0, online: p.ws.readyState === 1, acted: !!room.acted?.has(p), ready: !!room.votes?.has(p), dd: p.dd ?? 0, hints: p.hints ?? 0, late: !!p.late, doubled: !!room.yguess?.get(p)?.dd,
   }));
   const hidden = phase === 'guess' || phase === 'steal'; // hide the answer until resolved
   const cur = current && (hidden ? { preview: current.preview } : current);
@@ -249,7 +236,9 @@ function broadcast(room) {
   const matchPoint = suspenseLeft ? room.matchPoint : null;
   const win = isYears(room) ? room.settings.songs : room.settings.win; // Bullseye: how many songs the game has (round = which one this is)
   const msg = { code, phase, turn, win, round: room.round ?? 0, final: room.final ?? undefined, mode: room.settings.mode, span: room.span ?? SPAN, settings: room.settings, players, current: cur, result, guess, steals, stealLeft, placeLeft, revealLeft, startLeft, suspenseLeft, matchPoint, tv: !!room.screens };
-  room.players.forEach((p, you) => p.ws.readyState === 1 && p.ws.send(JSON.stringify({ ...msg, you })));
+  // a hint: the song's name and artist (never the year), only to the players who asked for one on this song
+  const hint = hidden && current ? { artist: current.artist, title: current.title } : undefined;
+  room.players.forEach((p, you) => p.ws.readyState === 1 && p.ws.send(JSON.stringify({ ...msg, you, hint: room.hinted?.has(p) ? hint : undefined })));
   // TV = watcher, not a player. It also gets the room's key: only a screen that has it may come back to this room
   for (const s of room.screens ?? []) if (s.readyState === 1) s.send(JSON.stringify({ ...msg, you: -1, key: room.tvKey }));
 }
@@ -371,11 +360,11 @@ function resolveYears(room) {
   clearTimeout(room.timer);
   const y = room.current.year, last = room.round >= room.settings.songs;
   // the last song: who could still finish first with it (best possible score for their guess vs. everyone else's total so far)
-  const most = (p, g) => score(p) + (g ? yearPoints(0) + (g.dd ? DD_WIN : BULL_BONUS) : 0);
+  const most = (p, g) => score(p) + (g ? guessPoints(0, g.dd) : 0);
   const onMatch = last ? room.players.filter(p => room.players.every(q => q === p || most(p, room.yguess.get(p)) >= score(q))) : [];
   const guesses = room.players.map(p => {
     const g = room.yguess.get(p), off = g ? Math.abs(g.year - y) : null;
-    const pts = off == null ? 0 : off === 0 ? yearPoints(0) + (g.dd ? DD_WIN : BULL_BONUS) : g.dd ? -DD_LOSE : yearPoints(off);
+    const pts = guessPoints(off, g?.dd);
     p.points = Math.max(0, (p.points ?? 0) + pts); // a lost double down can't take you below zero
     p.streak = off != null && off <= 2 ? (p.streak ?? 0) + 1 : 0;
     return { name: p.name, year: g?.year ?? null, off, pts, ms: g?.ms ?? null, dd: !!g?.dd };
@@ -423,6 +412,7 @@ async function nextSong(room) {
   room.current = room.result = room.guess = null;
   room.steals = [];
   room.acted = new Set();
+  room.hinted = new Set();
   room.yguess = new Map();
   room.phase = 'loading';
   broadcast(room);
@@ -469,7 +459,7 @@ async function startGame(room) {
   room.deck = shuffle([...poolOf(room.settings.music)]);
   room.span = spanOf(poolOf(room.settings.music));
   const years = isYears(room);
-  for (const p of room.players) { p.cards = []; p.base = 0; p.tokens = years ? 0 : room.settings.tokens; p.streak = 0; p.points = years ? 0 : undefined; p.dd = years ? DOUBLE_DOWNS : 0; p.late = false; }
+  for (const p of room.players) { p.cards = []; p.base = 0; p.tokens = years ? 0 : room.settings.tokens; p.streak = 0; p.points = years ? 0 : undefined; p.dd = years ? room.settings.doubles : 0; p.hints = room.settings.hints; p.late = false; }
   broadcast(room);
   if (years) return nextSong(room); // no starting cards: nobody has a timeline
   for (const p of [...room.players]) {
@@ -617,7 +607,7 @@ wss.on('connection', (ws, req) => {
       else if (r.phase !== 'lobby' && r.phase !== 'over') return err('Game already started');
       else if (r.players.length >= MAX_PLAYERS[r.settings.mode]) return err(`Room ${r.code} is full (${MAX_PLAYERS[r.settings.mode]} players max)`);
       // after a game (winner screen up) a newcomer waits in the lobby for the next one, out of the last game's standings
-      else r.players.push(p = { name, id, avatar, ws, ip, cards: [], late: r.phase === 'over', tokens: 0, dd: 0, points: isYears(r) ? 0 : undefined });
+      else r.players.push(p = { name, id, avatar, ws, ip, cards: [], late: r.phase === 'over', tokens: 0, dd: 0, hints: 0, points: isYears(r) ? 0 : undefined });
       room = r;
       me = p;
       screen = false; // a socket that was a TV and now joins as a player is just a player
@@ -685,6 +675,13 @@ wss.on('connection', (ws, req) => {
       const msg = JSON.stringify({ peek: { turn: room.turn, pick, scroll } });
       for (const s of room.screens ?? []) if (s.readyState === 1) s.send(msg);
       return;
+    }
+
+    // a hint: tell me the song's name and artist. Costs one of my hints, once per song
+    if (m.t === 'hint' && (room.phase === 'guess' || room.phase === 'steal') && room.current && me.hints > 0 && !room.hinted.has(me)) {
+      me.hints--;
+      room.hinted.add(me);
+      return broadcast(room);
     }
 
     // Bullseye: lock in a year. One guess each; the round ends as soon as everyone still here has locked in

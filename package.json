@@ -1,6 +1,6 @@
 {
   "name": "needle-drop",
-  "version": "1.10.3",
+  "version": "1.11.0",
   "description": "Multiplayer music timeline party game: hear a song, drop it in the right year. Phones in the browser, optional TV mode.",
   "license": "MIT",
   "type": "module",
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node test.js"
+    "test": "node --test rules.test.js && node test.js"
   },
   "dependencies": {
     "qrcode": "^1.5.4",
