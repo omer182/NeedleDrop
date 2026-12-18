@@ -5,6 +5,7 @@
 // the year after the guess is in. Starting counts as playing: a refresh carries on where it stopped, clock running.
 // Each day is one small JSON file (today's songs and everyone's tries) in DATA_DIR/daily, so it survives a deploy.
 import { badName, hiddenNames } from './names.js';
+import { guessPoints } from './rules.js';
 import { mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, accessSync, constants } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +29,7 @@ function msToNextDay(now = Date.now()) {
 // how a guess did, for the score boxes and the leaderboard strip: no points (too far off, no guess, a lost double down), else spot on, close, near or far
 const mark = g => g.pts <= 0 ? 'zero' : g.off === 0 ? 'bull' : g.off <= 3 ? 'close' : g.off <= 6 ? 'near' : 'far';
 
-export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN, DD_LOSE, DOUBLE_DOWNS, span, songKey, shuffle }) {
+export function createDaily({ pool, withPreview, span, songKey, shuffle }) {
   const dir = join(process.env.DATA_DIR || fileURLToPath(new URL('./data', import.meta.url)), 'daily');
   let on = true;
   try { mkdirSync(dir, { recursive: true }); accessSync(dir, constants.W_OK); }
@@ -84,7 +85,6 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
 
   // each player's own record: finished tries from the days before `date`, by device id. Read from the saved days once a day,
   // and scored again from the guesses with today's points, so an old game counts the same as a new one
-  const ptsOf = (off, dd) => off == null ? 0 : off === 0 ? yearPoints(0) + (dd ? DD_WIN : BULL_BONUS) : dd ? -DD_LOSE : yearPoints(off);
   let past = { date: '', by: new Map() };
   function pastOf(date) {
     if (past.date === date) return past.by;
@@ -93,7 +93,7 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
     for (const f of readdirSync(dir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f) && f < `${date}.json`).sort())
       for (const [id, t] of Object.entries(read(f.slice(0, 10))?.tries ?? {})) if (t.done) {
         if (!by.has(id)) by.set(id, []);
-        by.get(id).push({ date: f.slice(0, 10), points: t.guesses.reduce((n, g) => Math.max(0, n + ptsOf(g.off, g.dd)), 0) });
+        by.get(id).push({ date: f.slice(0, 10), points: t.guesses.reduce((n, g) => Math.max(0, n + guessPoints(g.off, g.dd)), 0) });
       }
     past = { date, by };
     return by;
@@ -113,7 +113,7 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
   }
   function record(t, day, year, dd, ms) {
     const song = day.songs[t.i], off = year == null ? null : Math.abs(year - song.year);
-    const pts = ptsOf(off, dd);
+    const pts = guessPoints(off, dd);
     t.points = Math.max(0, t.points + pts); // like a party game: a lost double down can't take you below zero
     t.ms += ms;
     if (dd) t.dd--;
@@ -139,7 +139,7 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
   }
   // the whole picture for one phone: nothing played yet, mid-game (a song playing, or waiting for the next), or done
   function status(day, t) {
-    const base = { on: true, date: day.date, songs: SONGS, nextIn: msToNextDay(), span, guessMs: GUESS_MS, doubleDowns: DOUBLE_DOWNS };
+    const base = { on: true, date: day.date, songs: SONGS, nextIn: msToNextDay(), span, guessMs: GUESS_MS, doubleDowns: SONGS }; // a double down for every song, like a party game's default
     if (!t) return { ...base, state: 'new', ...board(day, null) }; // not played yet: the leaderboard is open to look at (no songs in it)
     settle(t, day);
     const mine = { name: t.name, avatar: t.avatar, points: t.points, dd: t.dd, n: t.i, marks: t.guesses.map(g => ({ t: mark(g), pts: g.pts })) };
@@ -184,7 +184,7 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
       if (badName(name)) return json(res, 400, { error: 'Pick another name, this one goes on a public leaderboard' });
       if (Object.values(day.tries).filter(o => o.ip === ip).length >= TRIES_PER_IP) return json(res, 429, { error: 'Too many tries from this network today. Come back tomorrow' });
       const avatar = AVATAR.test(m.avatar ?? '') ? m.avatar : null;
-      const fresh = day.tries[id] = { name, avatar, ip, at: Date.now(), i: 0, shownAt: Date.now(), points: 0, ms: 0, dd: DOUBLE_DOWNS, guesses: [], done: 0 };
+      const fresh = day.tries[id] = { name, avatar, ip, at: Date.now(), i: 0, shownAt: Date.now(), points: 0, ms: 0, dd: SONGS, guesses: [], done: 0 };
       saveSoon(day);
       return json(res, 200, full(fresh));
     }
