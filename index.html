@@ -1557,12 +1557,10 @@
   const art = s => s.art ? `background-image:url('${esc(s.art)}')` : '';
   let roomParam = new URLSearchParams(location.search).get('room')?.toUpperCase();
   const session = () => JSON.parse(localStorage.session ?? 'null');
-  const AWAY = 30 * 60e3; // a new visit: a new tab, or back after half an hour
-  const newVisit = () => !sessionStorage.seen || Date.now() - (+localStorage.seen || 0) > AWAY;
-  if (newVisit() && !session()?.room) localStorage.removeItem('session'); // pick a name and icon afresh each visit (a room you're in keeps yours)
-  sessionStorage.seen = 1; localStorage.seen = Date.now();
+  // your last name and icon stay for next time, even days later
   const deviceId = localStorage.id ??= Math.random().toString(36).slice(2); // not crypto.randomUUID: missing on plain-http LAN
   const FIG_IDS = Object.keys(FIGS);
+  const remember = () => { const s = session() ?? {}; localStorage.session = JSON.stringify({ ...s, name: $('name').value.trim() || s.name, avatar: myAvatar }); }; // the name and icon you last picked, kept for next time
   let myAvatar = Object.hasOwn(FIGS, session()?.avatar ?? '') ? session().avatar : FIG_IDS[Math.random() * FIG_IDS.length | 0];
   const join = (name, room, settings) => send({ t: 'join', name, room, id: deviceId, avatar: myAvatar, settings });
 
@@ -2636,7 +2634,7 @@
   });
 
   // the reveal: everyone's pin on a ruler zoomed to the guesses, then the real year drops in, then the points pop
-  const tier = pts => pts >= 15 ? 't-hi' : pts >= 9 ? 't-mid' : pts > 0 ? 't-lo' : pts < 0 ? 't-neg' : 't-0'; // points colour: green = most
+  const tier = pts => pts >= 12 ? 't-hi' : pts >= 9 ? 't-mid' : pts > 0 ? 't-lo' : pts < 0 ? 't-neg' : 't-0'; // points colour: green up to 3 off, yellow 4 to 6, then orange/red
   const sgn = n => n < 0 ? `−${-n}` : `+${n}`; // a lost double down can make a round negative
   const ddTag = (g, done) => g?.dd || g?.doubled ? `<b class="ddtag ${done ? (g.off === 0 ? 'won' : 'lost') : ''}">${icon('fire')}2×</b>` : '';
   let yDD = false; // this round's guess is doubled down
@@ -2882,7 +2880,7 @@
       if (phase === 'guess') { standBefore = Object.fromEntries(players.map(p => [p.name, p.score])); if (you >= 0) navigator.vibrate?.(120); $('toast').hidePopover?.(); }
       if (phase === 'reveal' && prev.phase === 'guess') { // not again after a reload
         const mine = result.guesses.find(g => g.name === me.name);
-        sfx(mine ? (mine.pts >= 12 ? 'win' : 'lose') : 'win', !!mine);
+        sfx(!mine ? 'win' : mine.off === 0 ? 'bull' : mine.pts >= 12 ? 'win' : mine.pts >= 9 ? 'ok' : 'lose', !!mine); // matches the points colour: green, yellow, red
         $('label').classList.remove('pop'); $('label').offsetWidth; $('label').classList.add('pop');
         countUp($('year'), current.year);
         if (mine?.off === 0) setTimeout(() => confetti(), 1300); // bullseye
@@ -2926,7 +2924,9 @@
   addEventListener('pointerdown', () => { try { scr.ctx ??= new AudioContext(); if (scr.ctx.state !== 'running') scr.ctx.resume(); gainUp(); } catch {} }, { capture: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && scr.ctx && scr.ctx.state !== 'running') scr.ctx.resume().catch(() => {}); });
   const SFX = { // [frequency, start, length] notes
-    win: ['triangle', [[523, 0, .1], [659, .09, .1], [784, .18, .1], [1047, .27, .35]]],
+    bull: ['triangle', [[523, 0, .09], [659, .08, .09], [784, .16, .09], [1047, .24, .12], [1319, .34, .12], [1568, .44, .45], [2093, .56, .5], [2637, .7, .4]]], // Bullseye: spot on
+    win: ['triangle', [[523, 0, .1], [659, .09, .1], [784, .18, .1], [1047, .27, .35]]], // also Bullseye green: close
+    ok: ['sine', [[587, 0, .14], [784, .13, .32]]], // Bullseye yellow: not bad
     lose: ['square', [[311, 0, .22, 294], [247, .24, .45, 220]]],
     steal: ['square', [[988, 0, .08], [1319, .08, .4], [1568, .2, .3], [2093, .3, .35]]],
   };
@@ -3241,14 +3241,8 @@
   const onMenu = () => !state && !$('join').classList.contains('hidden') && !$('menu').classList.contains('hidden');
   // leaving the tab: hide the menu so coming back doesn't show it stuck at the old size; on return wait for the size to settle, fit, then play the intro
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { localStorage.seen = Date.now(); if (onMenu()) $('join').classList.add('away'); return; }
-    const away = Date.now() - (+localStorage.seen || 0) > AWAY;
-    localStorage.seen = Date.now();
+    if (document.hidden) { if (onMenu()) $('join').classList.add('away'); return; }
     if (!onMenu()) return $('join').classList.remove('away');
-    if (away && !session()?.room) { // a new visit without a reload: start with a blank name and a new icon
-      localStorage.removeItem('session'); $('name').value = '';
-      myAvatar = FIG_IDS[Math.random() * FIG_IDS.length | 0]; drawAvatars();
-    }
     let h = -1, n = 0;
     const t0 = performance.now();
     const settle = () => {
@@ -3259,7 +3253,6 @@
     };
     requestAnimationFrame(settle);
   });
-  addEventListener('pagehide', () => (localStorage.seen = Date.now()));
 
   // back to the main menu; name + icon are kept for next time
   function goMenu(keepMusic) {
@@ -3366,8 +3359,9 @@
   };
   $('avatars').onclick = e => {
     const id = e.target.closest('[data-av]')?.dataset.av;
-    if (id) { myAvatar = id; drawAvatars(); }
+    if (id) { myAvatar = id; drawAvatars(); remember(); }
   };
+  $('name').addEventListener('input', remember);
   drawAvatars();
   $('hostBtn').onclick = () => showSetup(false);
   $('setupNext').onclick = () => { if (!setupTV) return showForm('host'); busy($('setupNext'), 'Opening the TV lobby…'); send({ t: 'tv', settings: draft }); }; // this click also unlocks autoplay for the TV's music // this click also unlocks autoplay for the TV's music

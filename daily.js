@@ -27,7 +27,7 @@ function msToNextDay(now = Date.now()) {
   return hi - now;
 }
 // how close a guess was, for the leaderboard strip and the share text: spot on, close, near, far (or no guess)
-const tier = off => off == null ? 'miss' : off === 0 ? 'bull' : off <= 3 ? 'close' : off <= 8 ? 'near' : 'far';
+const tier = off => off == null ? 'miss' : off === 0 ? 'bull' : off <= 3 ? 'close' : off <= 6 ? 'near' : 'far';
 
 export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN, DD_LOSE, DOUBLE_DOWNS, span, songKey, shuffle }) {
   const dir = join(process.env.DATA_DIR || fileURLToPath(new URL('./data', import.meta.url)), 'daily');
