@@ -360,12 +360,12 @@ try {
   const [yg1, yg2] = yr.result.guesses, real = yr.current.year;
   assert.equal(yg1.year, 1990);
   assert.equal(yg2.year, yr.span[0], 'clamped to the start of the ruler');
-  const pts = off => [20, 16, 14, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1][off] ?? 0;
-  assert.equal(yg1.pts, 1990 === real ? 25 : pts(Math.abs(1990 - real)), 'spot on gets a 5-point bonus');
+  const pts = off => [20, 15, 13, 11, 9, 7, 5, 4, 3, 2, 1][off] ?? 0;
+  assert.equal(yg1.pts, 1990 === real ? 20 : pts(Math.abs(1990 - real)), 'spot on is 20');
   assert.equal(yr.players[0].score, yg1.pts, 'score = points');
   const off2 = Math.abs(yg2.year - real);
   assert.equal(yg2.dd, true);
-  assert.equal(yg2.pts, off2 === 0 ? 30 : -5, 'double down: 30 spot on, -5 otherwise');
+  assert.equal(yg2.pts, off2 === 0 ? 30 : 0, 'double down: 30 spot on, 0 otherwise');
   assert.equal(yr.players[1].score, Math.max(0, yg2.pts), 'never below zero');
   assert.equal(yr.players[1].dd, 1, 'one double down used');
   y1.send({ t: 'leave' });
@@ -549,7 +549,7 @@ try {
     if (n === 0) assert.deepEqual(ds.last.crowd, [1985], "earlier players' guesses show on the ruler");
   }
   assert.ok(ds.rank === 1 && ds.players === 2 && ds.rows.map(r => r.name).join() === 'Ben,Anna' && ds.rows[0].marks.every(m => m === 'bull'), 'the leaderboard ranks by points');
-  assert.equal(ds.me.points, 2 * 30 + 8 * 25, 'spot on is 25, doubled 30');
+  assert.equal(ds.me.points, 2 * 30 + 8 * 20, 'spot on is 20, doubled 30');
   assert.ok(!JSON.stringify(ds.rows).includes('anna1'), 'device ids stay private');
   const look = await dget('carl33');
   assert.ok(look.state === 'new' && look.rank === null && look.rows.map(r => r.name).join() === 'Ben,Anna' && !look.history && !look.song, "today's leaderboard can be seen before playing, without the songs");

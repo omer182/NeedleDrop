@@ -371,7 +371,7 @@
   .yp.rev .needle { transition: height .5s cubic-bezier(.2, .8, .2, 1); }
   .yp.rev.landed .needle { height: calc(100% + 8px); width: 3px; background: linear-gradient(#fff0, var(--gold) 30%, #fff); }
   .yp.rev .pin small { display: none; } /* the ruler under it already says the year */
-  /* your own result right under the answer: "Bullseye! +25" in gold, or your guess, how far off and the points; then your place */
+  /* your own result right under the answer: "Bullseye! +20" in gold, or your guess, how far off and the points; then your place */
   .yme { display: none; }
   .yp.rev.landed .yme:not(:empty) { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; column-gap: 6px; row-gap: 0; width: fit-content; max-width: calc(100vw - 24px); box-sizing: border-box; margin: 6px auto 0; padding: 5px 14px; border-radius: 18px;
     font: 800 14px Inter, sans-serif; text-align: center; color: var(--ink); background: #1b1729e6; box-shadow: inset 0 0 0 2px var(--accent); animation: bump .5s; }
@@ -2322,8 +2322,8 @@
     if (mode === 'years') return `<p class="kicker">How to play · Bullseye</p><ol>
       <li>${icon('note')}<span><b>A song plays</b> and everyone guesses at the same time.</span></li>
       <li>${icon('vinyl')}<span><b>Swipe the ruler</b> to the year you think it came out, and lock it in. ${guess}s.</span></li>
-      <li>${icon('crown')}<span><b>Spot on = 25 points.</b> Every year closer earns more: 1 off 16, 2 off 14, 3 off 12… down to 1 point at 14 off.</span></li>
-      <li>${icon('fire')}<span><b>Double down</b> twice a game: spot on wins 30, anything else costs you 5.</span></li>
+      <li>${icon('crown')}<span><b>Spot on = 20 points.</b> Close still scores: 1 off 15, 2 off 13, 3 off 11… down to 1 point at 10 off.</span></li>
+      <li>${icon('fire')}<span><b>Double down</b> twice a game: spot on wins 30, anything else scores 0.</span></li>
       <li>${icon('trophy')}<span><b>${songs} songs.</b> The most points after the last one wins.</span></li></ol>`;
     return `<p class="kicker">How to play</p><ol>
       <li>${icon('note')}<span><b>A song plays</b> for everyone. Guess what year it's from.</span></li>
@@ -2603,7 +2603,7 @@
     for (let y = lo; y <= hi; y++) h += `<i class="${y % 10 ? y % 5 ? '' : 'mid' : 'big'}">${y % 5 ? '' : `<b>${y}</b>`}</i>`;
     $('rtrack').innerHTML = h;
   }
-  // Double down: a toggle next to Lock in. Spot on 30 points, anything else -5. Two per game
+  // Double down: a toggle next to Lock in. Spot on 30 points, anything else 0. Two per game
   const drawDD = () => {
     const left = state?.players?.[state.you]?.dd ?? 0;
     $('ddBtn').classList.toggle('on', yDD);
@@ -2641,7 +2641,7 @@
   });
 
   // the reveal: everyone's pin on a ruler zoomed to the guesses, then the real year drops in, then the points pop
-  const tier = pts => pts >= 12 ? 't-hi' : pts >= 9 ? 't-mid' : pts > 0 ? 't-lo' : pts < 0 ? 't-neg' : 't-0'; // points colour: green up to 3 off, yellow 4 to 6, then orange/red
+  const tier = pts => pts >= 11 ? 't-hi' : pts >= 5 ? 't-mid' : pts > 0 ? 't-lo' : pts < 0 ? 't-neg' : 't-0'; // points colour: green up to 3 off, yellow 4 to 6, then orange/red
   const sgn = n => n < 0 ? `−${-n}` : `+${n}`; // a lost double down can make a round negative
   const ddTag = (g, done) => g?.dd || g?.doubled ? `<b class="ddtag ${done ? (g.off === 0 ? 'won' : 'lost') : ''}">${icon('fire')}2×</b>` : '';
   let yDD = false; // this round's guess is doubled down
@@ -2887,7 +2887,7 @@
       if (phase === 'guess') { standBefore = Object.fromEntries(players.map(p => [p.name, p.score])); if (you >= 0) navigator.vibrate?.(120); $('toast').hidePopover?.(); }
       if (phase === 'reveal' && prev.phase === 'guess') { // not again after a reload
         const mine = result.guesses.find(g => g.name === me.name);
-        sfx(!mine ? 'win' : mine.off === 0 ? 'bull' : mine.pts >= 12 ? 'win' : mine.pts >= 9 ? 'ok' : 'lose', !!mine); // matches the points colour: green, yellow, red
+        sfx(!mine ? 'win' : mine.off === 0 ? 'bull' : mine.pts >= 11 ? 'win' : mine.pts >= 5 ? 'ok' : 'lose', !!mine); // matches the points colour: green, yellow, red
         $('label').classList.remove('pop'); $('label').offsetWidth; $('label').classList.add('pop');
         countUp($('year'), current.year);
         if (mine?.off === 0) setTimeout(() => confetti(), 1300); // bullseye
@@ -3330,8 +3330,8 @@
     if (m === 'daily') $('dRules').innerHTML = `<p class="kicker">How it works</p><ol>
       <li>${icon('note')}<span><b>10 songs</b>, the same ones for everyone today. One try a day, so make it count!</span></li>
       <li>${icon('vinyl')}<span><b>Swipe the ruler</b> to the year you think each song came out, and lock it in. 20s a song.</span></li>
-      <li>${icon('crown')}<span><b>Spot on = 25 points.</b> Every year closer earns more: 1 off 16, 2 off 14, 3 off 12… down to 1 point at 14 off.</span></li>
-      <li>${icon('fire')}<span><b>Double down</b> twice: spot on wins 30, anything else costs you 5.</span></li>
+      <li>${icon('crown')}<span><b>Spot on = 20 points.</b> Close still scores: 1 off 15, 2 off 13, 3 off 11… down to 1 point at 10 off.</span></li>
+      <li>${icon('fire')}<span><b>Double down</b> twice: spot on wins 30, anything else scores 0.</span></li>
       <li>${icon('trophy')}<span><b>Today's leaderboard</b> ranks everyone by points. A tie goes to whoever was faster.</span></li></ol>`;
     $('formTag').textContent = m === 'daily' ? 'Daily challenge'
       : m === 'host' ? 'Start a room, then send your friends the invite link.'

@@ -20,9 +20,9 @@ const RULES = {
 // 'years' = Bullseye: everyone hears the song and picks its year at the same time, closer = more points
 const MODES = ['timeline', 'years'];
 // Bullseye points by how many years off the guess is: spot on 20, then every year closer is worth more, 15+ off nothing
-const yearPoints = off => off == null ? 0 : [20, 16, 14, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1][off] ?? 0;
+const yearPoints = off => off == null ? 0 : [20, 15, 13, 11, 9, 7, 5, 4, 3, 2, 1][off] ?? 0; // points up to 10 years off
 // Bullseye double down: bet that you'll nail the exact year. Spot on: +10 on top; anything else: -5. A couple per game
-const DOUBLE_DOWNS = 2, DD_WIN = 10, DD_LOSE = 5, BULL_BONUS = 5; // spot on: +5 more without a double down, +10 with one; a missed double down scores -5
+const DOUBLE_DOWNS = 2, DD_WIN = 10, DD_LOSE = 0, BULL_BONUS = 0; // spot on is 20, doubled 30; a missed double down scores 0 (nothing is ever taken away); a missed double down scores -5
 const FINAL_REVEAL = 5500; // ms the last round's ruler shows before the winner screen
 const YEAR_REVEAL = +process.env.YEAR_REVEAL || 7000; // ms the Bullseye reveal (pins on the ruler, then the summary) stays up
 // which songs to deal: everything shuffled together, international hits (rock included), Israeli hits, or just rock
