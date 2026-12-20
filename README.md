@@ -192,6 +192,7 @@ Put it behind HTTPS (see [Requirements](#requirements)). Any reverse proxy works
 | `COUNTDOWN` | `4000` | Milliseconds of the 3-2-1 countdown before a game's first song |
 | `REVEAL` | `4000` | Milliseconds the turn summary stays up before the next song starts by itself |
 | `DATA_DIR` | `./data` (`/data` in Docker) | Where the daily challenge keeps its days (`daily/YYYY-MM-DD.json`). Not writable: no daily challenge |
+| `STATS_URL` | unset | Where to send anonymous game counts for the homeserver stats page (`http://hs-stats:8081/event`): rooms opened, joins with the icon picked, games started (list, phone or TV), each Bullseye round's song and how far off the guesses were, and emojis. No names, no addresses. Unset: nothing is sent |
 | `DAILY_PER_IP` | `3` | Daily challenge: tries one address may start per day |
 | `DAILY_EARLY_MS` | `800` | Daily challenge: a lock in this soon after a song starts is ignored as a stray tap |
 | `KICK_AFTER` | `20000` | Milliseconds a player may stay offline before they're removed from the room (only while someone else is still connected) |

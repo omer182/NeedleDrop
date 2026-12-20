@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import assert from 'node:assert';
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
 
 const PORT = 3999;
 // start a server and wait until it says it's listening (or fail: no guessing how long a slow machine needs)
@@ -444,7 +445,11 @@ try {
   await look.until(m => m.pong);
   // a whole Bullseye game: a fixed number of songs, then the most points wins. The last song gets the drumroll,
   // and the winner screen keeps its result when the winner leaves
-  const srv4 = await serve({ PORT: PORT + 3, COUNTDOWN: 0, YEAR_REVEAL: 200, SUSPENSE: 100 });
+  // the game also reports to the stats dashboard (hs-stats): catch what it sends
+  const tracked = [];
+  const statsSrv = createServer((req, res) => { let b = ''; req.on('data', d => (b += d)); req.on('end', () => { tracked.push(JSON.parse(b)); res.end(); }); });
+  await new Promise(res => statsSrv.listen(PORT + 9, res));
+  const srv4 = await serve({ PORT: PORT + 3, COUNTDOWN: 0, YEAR_REVEAL: 200, SUSPENSE: 100, STATS_URL: `http://localhost:${PORT + 9}/event` });
   const bz = ['B1', 'B2', 'B3'].map(() => player2(PORT + 3));
   await Promise.all(bz.map(b => b.open));
   bz[0].send({ t: 'join', name: 'B1', id: 'b1', settings: { songs: 5 } });
@@ -465,6 +470,16 @@ try {
     assert.equal(br.suspenseLeft > 0, r === 5, 'the drumroll is for the last song only');
   }
   assert.deepEqual(rounds, [1, 2, 3, 4, 5]);
+  bz[1].send({ t: 'react', r: 'fire' });
+  await new Promise(res => setTimeout(res, 300));
+  const kinds = tracked.map(e => e.type);
+  assert.ok(tracked.every(e => e.app === 'needledrop'));
+  assert.deepEqual(kinds.filter(k => k === 'room_open' || k === 'join' || k === 'game_start'), ['room_open', 'join', 'join', 'join', 'game_start'], 'stats: a room, three joins, a game');
+  assert.equal(tracked.filter(e => e.type === 'join' && e.data.host).length, 1, 'stats: the host is marked');
+  assert.equal(kinds.filter(k => k === 'round').length, 5, 'stats: one round per song');
+  assert.ok(tracked.find(e => e.type === 'round').data.offs.length === 3 && tracked.some(e => e.type === 'react' && e.data.r === 'fire'));
+  assert.ok(!JSON.stringify(tracked).includes('"B1"'), 'stats: no player names are sent');
+  statsSrv.close();
   assert.ok(br.matchPoint.length >= 1, 'the drumroll names who can still finish first');
   const bo = await bz[1].until(m => m.phase === 'over');
   const ranked = bo.players.map(p => [p.name, p.score]).toSorted((a, b) => b[1] - a[1]);

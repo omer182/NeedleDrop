@@ -207,6 +207,12 @@ async function draw(room, avoid = new Set()) {
 const daily = createDaily({ pool: POOLS.mix, withPreview, yearPoints, BULL_BONUS, DD_WIN, DD_LOSE, DOUBLE_DOWNS, span: SPAN, songKey, shuffle });
 
 const REACTS = ['fire', 'heart', 'rock', 'skull', 'angry'];
+// stats for the homeserver dashboard (hs-stats): small anonymous events, sent and forgotten. Off unless STATS_URL is set
+const STATS_URL = process.env.STATS_URL || '';
+function track(type, data = {}) {
+  if (!STATS_URL) return;
+  fetch(STATS_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: 'needledrop', type, data }), signal: AbortSignal.timeout(2000) }).catch(() => {});
+}
 
 // clamp whatever the host asked for into the allowed rules
 function applySettings(room, m) {
@@ -385,6 +391,7 @@ function resolveYears(room) {
   room.suspenseEnds = won ? Date.now() + SUSPENSE : 0;
   room.matchPoint = won ? onMatch.map(p => p.name) : [];
   room.result = { mode: 'years', year: y, guesses, final: won };
+  track('round', { song: `${room.current.artist} – ${room.current.title}`, year: y, offs: guesses.map(g => g.off) });
   // the last round still gets its ruler, pins and points; then the winner screen
   room.phase = 'reveal';
   if (won) {
@@ -469,6 +476,7 @@ async function startGame(room) {
   room.deck = shuffle([...poolOf(room.settings.music)]);
   room.span = spanOf(poolOf(room.settings.music));
   const years = isYears(room);
+  track('game_start', { mode: room.settings.mode, music: room.settings.music, tv: !!room.screens?.size, players: room.players.length });
   for (const p of room.players) { p.cards = []; p.base = 0; p.tokens = years ? 0 : room.settings.tokens; p.streak = 0; p.points = years ? 0 : undefined; p.dd = years ? DOUBLE_DOWNS : 0; p.late = false; }
   broadcast(room);
   if (years) return nextSong(room); // no starting cards: nobody has a timeline
@@ -561,6 +569,7 @@ wss.on('connection', (ws, req) => {
       if (!r) return err('Too many rooms right now. Try again in a few minutes');
       if (!old) {
         r.tvKey = randomBytes(16).toString('hex');
+        track('room_open', { tv: true });
         if (m.settings && typeof m.settings === 'object') applySettings(r, m.settings); // picked on the TV before its lobby
       }
       (r.screens ??= new Set()).add(ws);
@@ -617,7 +626,11 @@ wss.on('connection', (ws, req) => {
       else if (r.phase !== 'lobby' && r.phase !== 'over') return err('Game already started');
       else if (r.players.length >= MAX_PLAYERS[r.settings.mode]) return err(`Room ${r.code} is full (${MAX_PLAYERS[r.settings.mode]} players max)`);
       // after a game (winner screen up) a newcomer waits in the lobby for the next one, out of the last game's standings
-      else r.players.push(p = { name, id, avatar, ws, ip, cards: [], late: r.phase === 'over', tokens: 0, dd: 0, points: isYears(r) ? 0 : undefined });
+      else {
+        r.players.push(p = { name, id, avatar, ws, ip, cards: [], late: r.phase === 'over', tokens: 0, dd: 0, points: isYears(r) ? 0 : undefined });
+        if (!code) track('room_open', { tv: false });
+        track('join', { avatar: avatar || null, host: !code });
+      }
       room = r;
       me = p;
       screen = false; // a socket that was a TV and now joins as a player is just a player
@@ -707,6 +720,7 @@ wss.on('connection', (ws, req) => {
     if (m.t === 'react' && REACTS.includes(m.r)) {
       if (Date.now() - (me.reactAt ?? 0) < 300) return; // a bit of spam protection
       me.reactAt = Date.now();
+      track('react', { r: m.r });
       const msg = JSON.stringify({ react: { r: m.r, name: me.name, avatar: me.avatar } });
       for (const ws of [...room.players.map(p => p.ws), ...(room.screens ?? [])]) if (ws.readyState === 1) ws.send(msg);
       return;
