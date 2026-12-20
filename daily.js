@@ -64,7 +64,7 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
       if (ok === undefined) { if (++fails > 8) throw new Error('song service unreachable'); continue; }
       if (!ok) continue;
       artists.add(s.artist.toLowerCase());
-      songs.push({ artist: s.artist, title: s.title, year: s.year, preview: s.preview, art: s.art ?? null, he: !!s.he });
+      songs.push({ artist: s.artist, title: s.title, year: s.year, preview: s.preview, art: s.art ?? null, he: !!s.he, id: s.id ?? null });
     }
     if (songs.length < SONGS) throw new Error('not enough songs');
     const day = { date, songs, tries: {} };
@@ -100,7 +100,7 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
   function reveal(t, day, n) {
     const song = day.songs[n], g = t.guesses[n];
     const crowd = Object.values(day.tries).filter(o => o !== t && o.guesses[n]?.year != null).map(o => o.guesses[n].year).slice(0, 300);
-    return { n, year: song.year, artist: song.artist, title: song.title, art: song.art, preview: song.preview, he: song.he, guess: g.year, dd: g.dd, off: g.off, pts: g.pts, crowd };
+    return { n, year: song.year, artist: song.artist, title: song.title, art: song.art, preview: song.preview, he: song.he, id: song.id ?? null, guess: g.year, dd: g.dd, off: g.off, pts: g.pts, crowd };
   }
   const songMsg = (t, day, now = Date.now()) => ({ n: t.i, preview: day.songs[t.i].preview, left: Math.max(0, t.shownAt + GUESS_MS - now) });
   // finished tries, best first; a tie goes to whoever locked in faster overall

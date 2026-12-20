@@ -373,8 +373,8 @@
   .yp.rev .pin small { display: none; } /* the ruler under it already says the year */
   /* your own result right under the answer: "Bullseye! +25" in gold, or your guess, how far off and the points; then your place */
   .yme { display: none; }
-  .yp.rev.landed .yme:not(:empty) { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin: 6px auto 0; padding: 5px 14px; border-radius: 99px;
-    font: 800 14px Inter, sans-serif; white-space: nowrap; color: var(--ink); background: #1b1729e6; box-shadow: inset 0 0 0 2px var(--accent); animation: bump .5s; }
+  .yp.rev.landed .yme:not(:empty) { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; column-gap: 6px; row-gap: 0; width: fit-content; max-width: calc(100vw - 24px); box-sizing: border-box; margin: 6px auto 0; padding: 5px 14px; border-radius: 18px;
+    font: 800 14px Inter, sans-serif; text-align: center; color: var(--ink); background: #1b1729e6; box-shadow: inset 0 0 0 2px var(--accent); animation: bump .5s; }
   .yme .ic { height: 16px; } .yme b { font: 800 16px var(--display); } .yme em { font-style: normal; color: var(--dim); font-weight: 700; } .yme em.p1 { color: var(--gold); }
   .yp.rev.landed .yme { position: relative; z-index: 4; } /* over the needle that grows up to the big number */
   .yp.rev.landed .yme.bull { font-size: 17px; letter-spacing: .02em; text-transform: uppercase; color: #1a1206; background: linear-gradient(90deg, #ffd166, #ff9f43); box-shadow: 0 0 26px #ffb34799; }
@@ -526,6 +526,7 @@
   .howto li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 14px; border-radius: 14px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line);
     font-size: 13px; line-height: 1.45; color: var(--dim); }
   .howto li b { color: var(--ink); }
+  .drules { margin: 14px 0 16px; } .drules li { padding: 8px 12px; font-size: 13px; line-height: 1.35; }
   .howto li .ic { flex: none; height: 22px; width: 22px; margin-top: 1px; }
   /* TV lobby: the players dance along the bottom, so the right column is rules + a compact 2x2 how to play,
      short enough to stay clear of them (no empty Players list, no second "scan the code" line) */
@@ -752,6 +753,11 @@
     background: linear-gradient(90deg, #ffc85722, #ffc8570a 60%, #ffc85733); box-shadow: inset 0 0 0 1px #ffc85766, 0 0 18px -6px var(--gold); }
   .dsong.bull .cv { box-shadow: 0 0 0 2px var(--gold); }
   .dsong.bull .yy b::before { content: '🎯 '; text-shadow: none; }
+  .dsong { flex-wrap: wrap; }
+  .dsong .listen { flex-basis: 100%; display: flex; gap: 8px; padding: 6px 0 2px 48px; }
+  .dsong .listen a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 99px; font: 700 12px Inter, sans-serif; color: var(--ink); text-decoration: none; background: #ffffff12; box-shadow: inset 0 0 0 1px var(--line); }
+  .dsong .listen a:hover, .dsong .listen a:focus-visible { background: #ffffff22; }
+  .dsong .listen svg { width: 15px; height: 15px; flex: none; }
   .dsong .cv { flex: none; width: 38px; height: 38px; border-radius: 8px; background: #2a2440 center / cover; }
   .dsong .tt { flex: 1; min-width: 0; } .dsong .tt b, .dsong .tt small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dsong .tt small { color: var(--dim); font-size: 12px; }
   .dsong.bull .yy b { color: var(--gold); text-shadow: 0 0 10px var(--gold), 0 0 22px #ffb84d99; } .dsong.close .yy b { color: var(--ok); } .dsong.near .yy b { color: #f5b942; } .dsong.far .yy b { color: var(--bad); } .dsong.miss .yy b { color: var(--dim); }
@@ -1161,6 +1167,7 @@
       <input class="field" id="name" placeholder="Your name" maxlength="20" autocomplete="nickname">
       <p class="kicker">Pick your icon · <span id="avName" style="color:var(--ink)"></span></p>
       <div class="avatars" id="avatars"></div>
+      <div class="howto drules hidden" id="dRules"></div>
       <p class="err" id="err"></p>
       <button class="btn" id="joinBtn"></button>
       <button class="back" id="backBtn" data-ic="arrowL">Back</button>
@@ -2694,7 +2701,7 @@
       o.p.style.translate = `calc(-50% + ${((k0 === 'l' ? L + hw : R - hw) - o.x).toFixed(1)}px) 0`;
     }
     for (const o of pins.filter(inView)) o.p.classList.remove('fold');
-    $('rtrack').style.height = `${Math.max(152 + Math.max(0, rows.length - 1) * 80, 110 + Math.max(stack.l, stack.r) * 32)}px`;
+    $('rtrack').style.height = `${Math.max(178 + Math.max(0, rows.length - 1) * 80, 110 + Math.max(stack.l, stack.r) * 32)}px`;
   }
   const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
   function drawMe(withPlace) {
@@ -3319,7 +3326,14 @@
     $('err').textContent = '';
     if (!m) return intro();
     $('code').classList.toggle('hidden', m === 'host' || m === 'daily' || !!roomParam);
-    $('formTag').textContent = m === 'daily' ? 'Daily challenge: 10 songs, the same for everyone today. Pick the year of each one. One try a day, so make it count!'
+    $('dRules').classList.toggle('hidden', m !== 'daily');
+    if (m === 'daily') $('dRules').innerHTML = `<p class="kicker">How it works</p><ol>
+      <li>${icon('note')}<span><b>10 songs</b>, the same ones for everyone today. One try a day, so make it count!</span></li>
+      <li>${icon('vinyl')}<span><b>Swipe the ruler</b> to the year you think each song came out, and lock it in. 20s a song.</span></li>
+      <li>${icon('crown')}<span><b>Spot on = 25 points.</b> Every year closer earns more: 1 off 16, 2 off 14, 3 off 12… down to 1 point at 14 off.</span></li>
+      <li>${icon('fire')}<span><b>Double down</b> twice: spot on wins 30, anything else costs you 5.</span></li>
+      <li>${icon('trophy')}<span><b>Today's leaderboard</b> ranks everyone by points. A tie goes to whoever was faster.</span></li></ol>`;
+    $('formTag').textContent = m === 'daily' ? 'Daily challenge'
       : m === 'host' ? 'Start a room, then send your friends the invite link.'
       : roomParam ? `You've been invited to room ${roomParam}!` : 'Enter the 4-letter room code.';
     $('joinBtn').textContent = m === 'daily' ? 'Start the challenge' : m === 'host' ? 'Create room' : `Join room${roomParam ? ` ${roomParam}` : ''}`;
@@ -3621,9 +3635,12 @@
       return `<div class="drow ${r.me ? 'me' : ''} ${gap}"><span class="place ${r.rank === 1 ? 'p1' : ''}">${r.rank}</span>${r.avatar && Object.hasOwn(FIGS, r.avatar) ? `<img src="${sprite(r.avatar, 'head')}" alt="">` : ''}
         <span class="nm" dir="auto">${esc(r.name)}${r.me ? ' <small style="color:var(--dim)">(you)</small>' : ''}</span><span class="marks">${r.marks.map(m => `<i class="${m}"></i>`).join('')}</span><span class="pts">${r.points}</span></div>`;
     }).join('');
+    // listen to a song in full: Spotify search, Apple Music by its iTunes id when we have it (same catalog), else search
+    const listen = h => { const q = encodeURIComponent(`${h.artist} ${h.title}`);
+      return `<span class="listen"><a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="#1ed760" aria-hidden="true"><path d="M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm5 15.9a.7.7 0 0 1-.9.2c-2.6-1.6-5.9-2-9.7-1.1a.7.7 0 1 1-.3-1.3c4.2-1 7.8-.6 10.7 1.2.3.2.4.6.2 1Zm1.4-3a.9.9 0 0 1-1.2.3c-3-1.8-7.4-2.3-10.9-1.3a.9.9 0 1 1-.5-1.7c4-1.2 8.9-.6 12.3 1.5.4.3.5.8.3 1.2Zm.1-3.2C14.9 8.6 9 8.4 5.6 9.4a1 1 0 1 1-.6-2c3.9-1.2 10.4-1 14.5 1.5a1 1 0 0 1-1 1.8Z"/></svg>Spotify</a><a href="${h.id ? `https://music.apple.com/il/song/${h.id}` : `https://music.apple.com/il/search?term=${q}`}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="#fa2d48" aria-hidden="true"><path d="M17.5 2.2 9.3 3.9a1 1 0 0 0-.8 1V15a3.3 3.3 0 1 0 1.6 2.8V9l7.4-1.5v5.4a3.3 3.3 0 1 0 1.6 2.8V3.2a1 1 0 0 0-1.6-1Z"/></svg>Apple Music</a></span>`; };
     const songs = (d.history ?? []).map((h, i) => `<div class="dsong ${d.me?.marks?.[i]?.t ?? ''}"><span class="cv" style="${h.art ? `background-image:url('${esc(h.art)}')` : ''}"></span>
       <span class="tt"><b dir="auto">${esc(h.title)}</b><small dir="auto">${esc(h.artist)}</small></span>
-      <span class="yy"><b>${h.year}</b>${h.guess == null ? 'no guess' : `you said ${h.guess}${h.dd ? ' · 2×' : ''}`} · ${sgn(h.pts)}</span></div>`).join('');
+      <span class="yy"><b>${h.year}</b>${h.guess == null ? 'no guess' : `you said ${h.guess}${h.dd ? ' · 2×' : ''}`} · ${sgn(h.pts)}</span>${listen(h)}</div>`).join('');
     $('dres').innerHTML = look ? `<div class="dtrophy">${icon('trophy')}</div><p class="dhead">Daily challenge</p><p class="dlook">Today's leaderboard</p>
       <p class="drank">${d.players ? `<b>${d.players}</b> ${d.players === 1 ? 'player has' : 'players have'} finished` : `Nobody has finished yet today.${d.state === 'new' ? ' <b>Be the first!</b>' : ''}`}</p>
       ${rows ? `<div class="dboard">${rows}</div>` : ''}
