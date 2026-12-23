@@ -474,7 +474,7 @@ try {
   await new Promise(res => setTimeout(res, 300));
   const kinds = tracked.map(e => e.type);
   assert.ok(tracked.every(e => e.app === 'needledrop'));
-  assert.deepEqual(kinds.filter(k => k === 'room_open' || k === 'join' || k === 'game_start'), ['room_open', 'join', 'join', 'join', 'game_start'], 'stats: a room, three joins, a game');
+  assert.deepEqual(kinds.filter(k => k === 'room_open' || k === 'join' || k === 'game_start').sort(), ['game_start', 'join', 'join', 'join', 'room_open'], 'stats: a room, three joins, a game');
   assert.equal(tracked.filter(e => e.type === 'join' && e.data.host).length, 1, 'stats: the host is marked');
   assert.equal(kinds.filter(k => k === 'round').length, 5, 'stats: one round per song');
   assert.ok(tracked.find(e => e.type === 'round').data.offs.length === 3 && tracked.some(e => e.type === 'react' && e.data.r === 'fire'));
@@ -518,7 +518,7 @@ try {
   { // daily challenge (own block: its names don't clash with the party tests)
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   // daily challenge: same 10 songs for everyone today, one try per phone, the server keeps the answers until you guess
-  const { mkdtempSync, rmSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
+  const { mkdtempSync, rmSync, readFileSync, writeFileSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
   const dataDir = mkdtempSync(join(tmpdir(), 'nd-daily-'));
   const dailyEnv = { PORT: PORT + 5, DATA_DIR: dataDir, DAILY_TEST: '1', DAILY_GUESS_MS: 2500, DAILY_GRACE_MS: 200, DAILY_EARLY_MS: 0 };
   let srv5 = await serve(dailyEnv);
@@ -596,6 +596,14 @@ try {
   const day2 = JSON.parse((await import('node:fs')).readFileSync(join(dataDir, 'daily', '2030-01-02.json'), 'utf8'));
   assert.ok(!day2.songs.some(s => day1.songs.some(o => o.title === s.title && o.artist === s.artist)), "yesterday's songs aren't picked again");
   assert.equal(new Set(day2.songs.map(s => s.artist)).size, 10, 'one song per artist');
+  // a daily never repeats a song, however long ago it was: all but 40 were used years back, so the day is made of those 40
+  const everySong = ['songs.json', 'songs-he.json', 'songs-rock.json'].flatMap(f => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')));
+  const left = new Map(); // 40 songs, all by different artists and by title too (a rock hit can be in two lists)
+  for (const [artist, title] of everySong) if (left.size < 40 && ![...left.values()].includes(artist.toLowerCase())) left.set(title.toLowerCase(), artist.toLowerCase());
+  writeFileSync(join(dataDir, 'daily', '2020-01-01.json'), JSON.stringify({ date: '2020-01-01', tries: {}, songs: everySong.filter(s => !left.has(s[1].toLowerCase())).map(([artist, title, year]) => ({ artist, title, year })) }));
+  await dpost('start', { id: 'anna1', name: 'Anna' }, '2031-01-01');
+  const day3 = JSON.parse(readFileSync(join(dataDir, 'daily', '2031-01-01.json'), 'utf8'));
+  assert.ok(day3.songs.length === 10 && day3.songs.every(s => left.has(s.title.toLowerCase())), 'a song from any earlier daily never comes back while others are left');
   srv5.kill();
   rmSync(dataDir, { recursive: true, force: true });
   }

@@ -70,7 +70,7 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
   - **Saving.** Guesses are written to disk in batches every 2 seconds, so a busy day doesn't rewrite the file on every tap; a normal stop or deploy writes out what's waiting.
   - **The crowd on the ruler:** after each song, blue bars on the reveal ruler show how everyone who played it earlier today guessed. No names, just how many picked each year.
   - **Ties** go to whoever locked in faster overall.
-  - **Today's songs** are picked from the whole Mix when the first player asks: each has a working preview, one song per artist, and nothing from the last 30 days. They're saved straight away, so a restart or deploy mid-day keeps the same challenge.
+  - **Today's songs** are picked from the whole Mix when the first player asks: each has a working preview, one song per artist, and nothing that was ever in a daily before (only once every song has had its turn do the oldest ones come back). They're saved straight away, so a restart or deploy mid-day keeps the same challenge.
 - **Changed your mind?** In the lobby, tap your own dancer or name tag (the one with the pencil) to pick a different name or icon. The same rules as joining apply: the name and the icon must be free in that room. A refresh after that keeps the new name.
 - **No frozen buttons:** Create room, Join room and Open the TV lobby show a spinner while the server answers. If it doesn't answer within 15 seconds, the button comes back with a message to try again.
 - **Ready up:** in the lobby every player taps Ready, a big green button right under the room code that glows until they do. The host is always ready: they see who the room is waiting for, and Start game lights up once everyone is.
@@ -95,7 +95,7 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 - **Mute one phone:** sitting next to each other? Tap the speaker button at the top of the game to silence just your phone; it's remembered on that phone.
 - **Turntable with scratching:** tap the record to play or pause, and drag it to scratch like a DJ, forwards or backwards. The record on the main menu works too: touch it and it plays a random song from the lists (just the clip and cover, from `/api/jam`) to scratch; a finger shows how until you've tried it once.
 - **Version in the corner:** the menu and lobby show the version and build commit at the bottom left.
-- **Pixel-art musician avatars**, live reactions that fly across every screen, a whose-turn popup and a winner celebration with a vote for another round.
+- **Pixel-art musician avatars**, live reactions that fly across every screen (on the end screen too), a whose-turn popup and a winner celebration with a vote for another round.
 - **Fits the screen:** on a phone the record, your timeline and everyone else's fit on one screen; on a desktop browser it spreads out into two big columns.
 - **Reconnects by itself:** a heartbeat keeps sockets alive, and a phone that sleeps or switches Wi-Fi rejoins its seat as soon as it wakes. A player who stays offline for 20 seconds is removed when the round ends (never mid-turn), and everyone sees a short notice. If the host drops, the next player becomes host.
 

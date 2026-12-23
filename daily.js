@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 
 const EARLY_MS = +(process.env.DAILY_EARLY_MS ?? 800); // guesses this soon after a song starts are stray taps (a double tap on "Next song")
 const SONGS = 10, GUESS_MS = +process.env.DAILY_GUESS_MS || 20000, GRACE_MS = +(process.env.DAILY_GRACE_MS ?? 3000); // grace: the time a preview takes to start on a slow phone
-const RECENT_DAYS = 30; // a song isn't picked again within this many days
 const TRIES_PER_IP = +process.env.DAILY_PER_IP || 3; // a home shares one address: a few phones may play from it
 const BOARD = 20; // leaderboard rows (your own row is added below if you're further down)
 const TZ = 'Asia/Jerusalem';
@@ -49,15 +48,16 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
   const hidden = hiddenNames(dir);
   function read(date) { try { return JSON.parse(readFileSync(file(date), 'utf8')); } catch { return null; } }
 
-  // pick today's songs: shuffled from the whole mix, each one with a working preview, nothing played in the last month,
-  // and one song per artist. Saved before anyone plays, so a restart mid-day keeps the same set
+  // pick today's songs: shuffled from the whole mix, each one with a working preview, nothing that was ever in a
+  // daily before (once every song has had its turn, the ones from longest ago come back), and one song per artist. Saved before anyone plays, so a restart mid-day keeps the same set
   async function make(date) {
-    const recent = new Set();
-    const names = readdirSync(dir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f) && f < `${date}.json`).sort().slice(-RECENT_DAYS);
-    for (const f of names) for (const s of read(f.slice(0, 10))?.songs ?? []) recent.add(songKey(s));
+    const used = new Map(); // song -> the last day it was in
+    const names = readdirSync(dir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f) && f < `${date}.json`).sort();
+    for (const f of names) for (const s of read(f.slice(0, 10))?.songs ?? []) used.set(songKey(s), f);
     const songs = [], artists = new Set();
     let fails = 0;
-    for (const s of shuffle(pool.filter(s => !recent.has(songKey(s))))) {
+    const all = shuffle([...pool]), last = s => used.get(songKey(s)) ?? '';
+    for (const s of [...all.filter(s => !last(s)), ...all.filter(last).sort((a, b) => last(a) < last(b) ? -1 : last(a) > last(b) ? 1 : 0)]) {
       if (songs.length === SONGS) break;
       if (artists.has(s.artist.toLowerCase())) continue;
       const ok = await withPreview(s);
