@@ -524,6 +524,7 @@ setInterval(() => {
 }, 5000);
 
 wss.on('connection', (ws, req) => {
+  ws.send(JSON.stringify({ ver: VERSION })); // a page left open since before a deploy sees it is old and refreshes itself
   let room, me, screen = false;
   const ip = ipOf(req), ipSt = ipInfo(ip);
   ipSt.socks++;

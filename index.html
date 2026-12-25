@@ -752,15 +752,17 @@
     background: linear-gradient(90deg, #ffc85722, #ffc8570a 60%, #ffc85733); box-shadow: inset 0 0 0 1px #ffc85766, 0 0 18px -6px var(--gold); }
   .dsong.bull .cv { box-shadow: 0 0 0 2px var(--gold); }
   .dsong.bull .yy b::before { content: '🎯 '; text-shadow: none; }
-  .dsong { flex-wrap: wrap; }
-  .dsong .listen { flex-basis: 100%; display: flex; gap: 8px; padding: 6px 0 2px 48px; }
-  .dsong .listen a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 99px; font: 700 12px Inter, sans-serif; color: var(--ink); text-decoration: none; background: #ffffff12; box-shadow: inset 0 0 0 1px var(--line); }
-  .dsong .listen a:hover, .dsong .listen a:focus-visible { background: #ffffff22; }
-  .dsong .listen svg { width: 15px; height: 15px; flex: none; }
+  /* one line per song: cover, song, two small links to hear it in full, the years */
+  .dsong .listen { flex: none; display: flex; gap: 2px; }
+  .dsong .listen a { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; }
+  .dsong .listen a:hover, .dsong .listen a:focus-visible { background: #ffffff1c; }
+  .dsong .listen svg { width: 19px; height: 19px; }
   .dsong .cv { flex: none; width: 38px; height: 38px; border-radius: 8px; background: #2a2440 center / cover; }
   .dsong .tt { flex: 1; min-width: 0; } .dsong .tt b, .dsong .tt small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dsong .tt small { color: var(--dim); font-size: 12px; }
   .dsong.bull .yy b { color: var(--gold); text-shadow: 0 0 10px var(--gold), 0 0 22px #ffb84d99; } .dsong.close .yy b { color: var(--ok); } .dsong.near .yy b { color: #f5b942; } .dsong.far .yy b { color: var(--bad); } .dsong.miss .yy b { color: var(--dim); }
   .dsong .yy { flex: none; text-align: right; font-size: 12px; color: var(--dim); } .dsong .yy b { display: block; font: 800 15px var(--display); color: var(--ink); }
+  .dsong .yy { min-width: 118px; } .dsong .yy i { font-style: normal; }
+  @media (max-width: 480px) { .dsong { gap: 8px; padding: 7px 0; } .dsong .yy { min-width: 84px; } .dsong .yy i { display: none; } .dsong .listen { gap: 0; } .dsong .listen a { width: 31px; } .dsong .cv { width: 34px; height: 34px; } } /* phones: the room goes to the song's name */
   .dnext { color: var(--dim); font-size: 13px; font-weight: 600; margin: 14px 0 0; }
   #dShare, #dPlay { margin-top: 18px; }
   .qr img { width: 220px; aspect-ratio: 1; border-radius: 18px; background: #fff; padding: 8px; box-shadow: 0 0 60px -10px var(--accent2); }
@@ -938,6 +940,11 @@
   .standings li:first-child { background: rgba(255,209,102,.12); }
   .standings li > span:not(.av) { flex: 1; } .standings li small { color: var(--dim); }
   .standings .ok { color: var(--ok); font-size: 12px; }
+
+  /* spot on: the dartboard (dartHit) */
+  .bfx > * { position: absolute; } .bfx .dim { inset: 0; background: rgb(11 10 18 / .8); backdrop-filter: blur(5px); } .bfx canvas { inset: 0; width: 100%; height: 100%; z-index: 2; }
+  .bfx .ring { border-radius: 50%; border: 4px solid; } .bfx b, .bfx em { left: 0; right: 0; text-align: center; font: 800 1em / 1.15 var(--display); letter-spacing: -.03em; } .bfx em { color: #fff; }
+  .bfx b span { display: inline-block; background: linear-gradient(180deg, #fff6d6, #ffd166 45%, #f0962e); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
   /* confetti */
   .cf { position: absolute; top: -14px; width: 8px; height: 14px; border-radius: 2px; z-index: 50; pointer-events: none; animation: fall linear forwards; }
@@ -1678,13 +1685,13 @@
     else audio.volume = Math.max(0, Math.min(1, v));
   };
   // loudness = your volume × round fade × clip edges (short fade-in at the start, longer fade-out before the clip ends/loops)
-  let fadeMul = 1;
+  let fadeMul = 1, duckMul = 1, duckTo = 1; // duck: the song turned down for a moment, eased in and out
   const edge = () => {
     const t = audio.currentTime, d = audio.duration;
     const tail = d && isFinite(d) ? (d - t) / 1.6 : 1;
     return Math.max(0, Math.min(1, t / .6, tail));
   };
-  const applyLevel = () => setLevel(userVol() * fadeMul * edge());
+  const applyLevel = () => { duckMul += (duckTo - duckMul) * .2; setLevel(userVol() * fadeMul * duckMul * edge()); };
   setInterval(() => { if (!audio.paused) applyLevel(); }, 40);
   let fadeT = null, fading = null, nextSrc = null;
   const fadeOut = (ms = 750) => {
@@ -1974,6 +1981,7 @@
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
       if (m.pong) return;
+      if (m.ver) { serverVer = m.ver; return freshen(); }
       if (state?.daily) return; // playing the daily challenge: nothing from rooms
       if (m.revealLeft) m.revealAt = Date.now() + m.revealLeft; // the summary times its fade-out off this
       if (m.react) return flyReact(m.react);
@@ -2917,6 +2925,8 @@
         bar.style.transition = `transform ${state.placeLeft}ms linear`; bar.style.transform = 'scaleX(0)';
       }
       autoLocked = false;
+      if (phase !== 'reveal') dartOff();
+      if (phase === 'guess' && you >= 0) dartPrep();
       if (phase === 'loading' && state.startLeft > 0) countdown(state.startLeft);
       else if (phase !== 'loading') stopCountdown();
       // a fresh song (not a reload mid-guess): "Song 3 of 10" over everything for a moment, after the 3-2-1 or the last round's reveal
@@ -2927,14 +2937,14 @@
       if (phase === 'guess') { standBefore = Object.fromEntries(players.map(p => [p.name, p.score])); if (you >= 0) navigator.vibrate?.(120); $('toast').hidePopover?.(); }
       if (phase === 'reveal' && prev.phase === 'guess') { // not again after a reload
         const mine = result.guesses.find(g => g.name === me.name);
-        sfx(!mine ? 'win' : mine.off === 0 ? 'bull' : mine.pts >= 11 ? 'win' : mine.pts >= 5 ? 'ok' : 'lose', !!mine); // matches the points colour: green, yellow, red
+        if (mine?.off !== 0) sfx(!mine ? 'win' : mine.pts >= 11 ? 'win' : mine.pts >= 5 ? 'ok' : 'lose', !!mine); // matches the points colour: green, yellow, red
         $('label').classList.remove('pop'); $('label').offsetWidth; $('label').classList.add('pop');
         countUp($('year'), current.year);
-        if (mine?.off === 0) setTimeout(() => confetti(), 1300); // bullseye
+        if (mine?.off === 0) dartHit(mine.pts, 1300); // bullseye: once the pin is down
         else if (mine && !mine.pts) setTimeout(() => { $('deck').classList.remove('shake'); $('deck').offsetWidth; $('deck').classList.add('shake'); }, 1100);
         // no round summary in Bullseye: the ruler stays up, the points count into the standings below, then the next song
         yCounted = false; drawYRows();
-        clearTimeout(yCountT); yCountT = setTimeout(countIn, 2600); // after the pins and the real year
+        clearTimeout(yCountT); yCountT = setTimeout(countIn, mine?.off === 0 ? 4300 : 2600); // after the pins and the real year (and the dart, on a bullseye)
         clearTimeout(yOutT);
         if (!result.final) yOutT = setTimeout(() => { if (state?.phase === 'reveal') { $('yrev').classList.add('out'); $('yp').classList.add('out'); fadeOut(900); } }, Math.max(1800, (state.revealAt ?? Date.now() + 7000) - Date.now()) - 900);
       }
@@ -2971,7 +2981,6 @@
   addEventListener('pointerdown', () => { try { scr.ctx ??= new AudioContext(); if (scr.ctx.state !== 'running') scr.ctx.resume(); gainUp(); } catch {} }, { capture: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && scr.ctx && scr.ctx.state !== 'running') scr.ctx.resume().catch(() => {}); });
   const SFX = { // [frequency, start, length] notes
-    bull: ['triangle', [[523, 0, .09], [659, .08, .09], [784, .16, .09], [1047, .24, .12], [1319, .34, .12], [1568, .44, .45], [2093, .56, .5], [2637, .7, .4]]], // Bullseye: spot on
     win: ['triangle', [[523, 0, .1], [659, .09, .1], [784, .18, .1], [1047, .27, .35]]], // also Bullseye green: close
     ok: ['sine', [[587, 0, .14], [784, .13, .32]]], // Bullseye yellow: not bad
     lose: ['square', [[311, 0, .22, 294], [247, .24, .45, 220]]],
@@ -3189,6 +3198,116 @@
     requestAnimationFrame(step);
   }
 
+  // Bullseye, spot on: a dartboard spins in, a dart flies across the screen and sticks in the middle. DART_HIT ms in it lands
+  const DART_HIT = 820;
+  let dartT, dartGain;
+  const dartOff = () => { clearTimeout(dartT); duckTo = 1; document.querySelector('.bfx')?.remove(); if (dartGain) { dartGain.gain.setTargetAtTime(.0001, scr.ctx.currentTime, .08); dartGain = null; } };
+  // the slow part of its sound, made once in small steps while a song plays, so a slow phone never freezes for it:
+  // the hall's echo, and 70 people each clapping at their own pace with their own hands, joining in and stopping one by one
+  let hallBuf, clapBuf, clapWork;
+  function* makeClaps(rate) {
+    const R = Math.random, dur = 3, ir = new AudioBuffer({ numberOfChannels: 2, length: rate * 1.5, sampleRate: rate });
+    for (const ch of [0, 1]) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = (R() * 2 - 1) * Math.exp(-i / rate * 4.2); yield; }
+    hallBuf = ir;
+    const b = new AudioBuffer({ numberOfChannels: 2, length: rate * (dur + .3), sampleRate: rate }), L = b.getChannelData(0), Q = b.getChannelData(1); let max = .001;
+    for (let n = 0; n < 70; n++) {
+      const beat = .17 + R() * .11, pan = R(), loud = .25 + R() ** 2 * .75, stop = dur * (.55 + R() * .45), tau = .004 + R() * .007, q = .93 + R() * .035, a1 = 2 * q * Math.cos(2 * Math.PI * (750 + R() * 1500) / rate), a2 = -q * q;
+      for (let t = R() * .3; t < stop; t += beat * (.93 + R() * .14)) {
+        const at = t * rate | 0, vol = Math.min(1, (dur - t) / (dur * .4)) * loud * (.75 + R() * .25);
+        for (let i = 0, y1 = 0, y2 = 0; i < rate * .045 && at + i < L.length; i++) { const y = (R() * 2 - 1) * (i < 12 ? i / 12 : Math.exp(-(i - 12) / rate / tau)) * .3 + a1 * y1 + a2 * y2; y2 = y1; y1 = y; L[at + i] += y * vol * (1 - pan * .7); Q[at + i] += y * vol * (.3 + pan * .7); }
+      }
+      yield;
+    }
+    for (const x of L) max = Math.max(max, Math.abs(x));
+    for (const d of [L, Q]) { yield; for (let i = 0; i < d.length; i++) d[i] /= max; }
+    clapBuf = b;
+  }
+  const dartPrep = () => {
+    if (clapBuf || clapWork || !scr.ctx) return;
+    clapWork = makeClaps(scr.ctx.sampleRate);
+    const step = () => { if (!clapBuf) { clapWork.next(); setTimeout(step, 40); } };
+    setTimeout(step, 1800); // after the "Song 3 of 10" card
+  };
+  // its sound is made on the spot (no files): the throw, the thunk, then a standing ovation: a hall of people clapping,
+  // "wooo", over three chords that climb home. Everything is scheduled from t0, so it can be prepared before it's due
+  function dartSound(c, out, t0) {
+    clapWork ??= makeClaps(c.sampleRate);
+    const R = Math.random, hit = t0 + DART_HIT / 1000;
+    while (!clapBuf) clapWork.next(); // normally long done (dartPrep)
+    const hall = c.createConvolver(), ir = hallBuf, wet = c.createGain(), bus = c.createGain();
+    hall.buffer = ir; wet.gain.value = .3; bus.connect(out); bus.connect(hall).connect(wet).connect(out);
+    const env = (g, t, peak, up, hold, len) => { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + up); if (hold > up) g.gain.linearRampToValueAtTime(peak * .8, t + hold); g.gain.exponentialRampToValueAtTime(.0001, t + len); };
+    const hiss = (t, len, type, f0, f1, q, peak, up) => { const n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); n.buffer = ir; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len);
+      env(g, t, peak, up, 0, len); n.connect(f).connect(g).connect(out); n.start(t); n.stop(t + len + .05); };
+    const tone = (t, len, type, f0, f1, peak, { up = .004, hold = 0, cut = 0, to = bus } = {}) => { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + len);
+      env(g, t, peak, up, hold, len); if (cut) { const l = c.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = cut; o.connect(l).connect(g); } else o.connect(g); g.connect(to); o.start(t); o.stop(t + len + .05); };
+    hiss(hit - .32, .33, 'bandpass', 350, 4200, 1.4, 2, .27); // the throw
+    tone(hit, .24, 'sine', 170, 48, .95, { to: out }); tone(hit, .07, 'triangle', 520, 190, .5, { to: out }); hiss(hit, .05, 'lowpass', 2600, 700, .7, .8, .004); // into the board
+    for (let i = 0; i < 7; i++) tone(hit + .05 + i * .045, .05, 'triangle', 235 - i * 6, 215 - i * 6, .16 * (1 - i / 8), { to: out }); // it quivers
+    const claps = c.createBufferSource(), cg = c.createGain(); claps.buffer = clapBuf; cg.gain.value = .75; claps.connect(cg).connect(bus); claps.start(hit + .12);
+    for (let i = 0; i < 9; i++) { // "wooo": a buzzing throat through two mouth shapes
+      const t = hit + .3 + R() * .45, end = 1 + R() * .5, k = .65 + R() * .8, o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth';
+      [[0, 290], [.2, 560], [.6, 590], [end, 330]].forEach(([s, f], n) => o.frequency[n ? 'linearRampToValueAtTime' : 'setValueAtTime'](f * k, t + s));
+      for (const [f, m] of [[410, 1], [910, .6]]) { const l = c.createBiquadFilter(), lg = c.createGain(); l.type = 'bandpass'; l.Q.value = 5; l.frequency.value = f * (.9 + k * .1); lg.gain.value = m; o.connect(l).connect(lg).connect(g); }
+      env(g, t, .16 * (.6 + R() * .4), .07, end * .6, end); g.connect(bus); o.start(t); o.stop(t + end + .05);
+    }
+    for (const [at, len, bass, notes] of [[.14, .42, 87, [175, 349, 440, 523]], [.5, .42, 98, [196, 392, 494, 587]], [.86, 2, 65.4, [131, 262, 392, 523, 659, 784]]]) {
+      for (const f of notes) for (const d of [.996, 1, 1.005]) tone(hit + at, len, 'sawtooth', f * d, f * d, .054, { up: .09, hold: len * .65, cut: 2600 });
+      tone(hit + at, len * .85, 'triangle', bass, bass, .36); tone(hit + at, len * .85, 'sine', bass * 2, bass * 2, .11);
+    }
+    [698, 880, 784, 988, 1047, 1319, 1568, 2093].forEach((f, i) => { const t = hit + (i < 4 ? .14 + i * .18 : .86 + (i - 4) * .12); for (const [m, p, len] of [[1, .13, .9], [2.76, .045, .45], [5.4, .02, .22]]) tone(t, len, 'sine', f * m, f * m, p); });
+  }
+  // wait = ms until the board appears. The sound is built right away, so making it never holds up the picture
+  function dartHit(pts, wait = 0) {
+    dartOff();
+    if (!audio.muted) try { // yours, so a phone in a TV room plays it too
+      const c = scr.ctx ??= new AudioContext(), g = dartGain = c.createGain(), k = c.createDynamicsCompressor(); c.resume();
+      g.gain.value = userVol() * .8; g.connect(k).connect(c.destination); dartSound(c, g, c.currentTime + wait / 1000 + .02);
+    } catch {}
+    dartT = setTimeout(dartShow, wait, pts);
+  }
+  function dartShow(pts) {
+    duckTo = .3; // the song steps back for the applause
+    const fx = $('fx'), W = innerWidth, H = innerHeight, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    fx.hidePopover?.(); fx.showPopover?.(); // above everything, never in the way of a tap
+    const o = document.createElement('div'); o.className = 'bfx'; fx.append(o);
+    const el = (html, css) => { const t = document.createElement('div'); t.innerHTML = html; const e = t.firstElementChild; e.style.cssText += css; o.append(e); return e; };
+    const an = (e, k, ms, delay = 0, easing = 'ease-out') => e.animate(calm ? [{ opacity: 0 }, { opacity: 1 }] : k, { duration: calm ? 200 : ms, delay: calm ? 0 : delay, easing: calm ? 'linear' : easing, fill: 'both' });
+    an(el('<i class="dim"></i>', ''), [{ opacity: 0 }, { opacity: 1 }], 220);
+    // sparks on one canvas: cheap even on an old phone
+    const cv = el('<canvas></canvas>', ''), g = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio), COL = ['#ffd166', '#fff3c4', '#ffb347', '#ffffff', '#ff4f8b'];
+    cv.width = W * dpr; cv.height = H * dpr; g.scale(dpr, dpr); g.lineCap = 'round';
+    let ps = [], last = performance.now();
+    const step = t => { const dt = Math.min(.04, Math.max(0, t - last) / 1000); last = t; g.clearRect(0, 0, W, H); ps = ps.filter(p => (p.life -= dt / p.d) > 0);
+      for (const p of ps) { p.vy += 620 * dt; p.vx *= 1 - 1.1 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.globalAlpha = Math.min(1, p.life * 1.6); g.strokeStyle = p.c; g.lineWidth = p.s; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * .028, p.y - p.vy * .028); g.stroke(); }
+      if (o.isConnected) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+    const s = Math.min(W * .74, H * .46, 400), cx = W / 2, cy = H * .4, fs = Math.min(Math.min(W, 1100) * .105, H * .12, 84), pt = (r, d) => `${100 + r * Math.sin(d * Math.PI / 180)} ${100 - r * Math.cos(d * Math.PI / 180)}`;
+    const wedge = (a, r1, r2, c) => `<path d="M${pt(r1, a)}A${r1} ${r1} 0 0 1 ${pt(r1, a + 18)}L${pt(r2, a + 18)}A${r2} ${r2} 0 0 0 ${pt(r2, a)}Z" fill="${c}"/>`;
+    const wedges = Array.from({ length: 20 }, (_, i) => wedge(i * 18 - 9, 82, 20, i % 2 ? '#2d2644' : '#efe8ff') + wedge(i * 18 - 9, 88, 80, i % 2 ? '#7c5cff' : '#ff4f8b') + wedge(i * 18 - 9, 56, 49, i % 2 ? '#7c5cff' : '#ff4f8b')).join('');
+    const board = el(`<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="99" fill="#15111f" stroke="#ffffff30"/>${wedges}<circle cx="100" cy="100" r="20" fill="#7c5cff"/><circle cx="100" cy="100" r="11" fill="#ffd166"/></svg>`,
+      `left:${cx - s / 2}px;top:${cy - s / 2}px;width:${s}px;filter:drop-shadow(0 18px 50px #000b)`);
+    an(board, [{ transform: 'scale(.2) rotate(-90deg)', opacity: 0 }, { transform: 'scale(1.06) rotate(6deg)', opacity: 1, offset: .75 }, { transform: 'none', opacity: 1 }], 420);
+    const dart = el('<svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(45)"><path d="M0 0 26-2.4V2.4Z" fill="#e8e6f2"/><rect x="26" y="-5.5" width="46" height="11" rx="4" fill="#ffd166"/><path d="M34-5.5v11M42-5.5v11M50-5.5v11M58-5.5v11" stroke="#a96f13" stroke-width="2"/><rect x="72" y="-2.5" width="36" height="5" fill="#cfc8e6"/><path d="M98 0 118-17h34L132 0l20 17h-34Z" fill="#ff4f8b"/><path d="M98 0h54" stroke="#fff" stroke-width="2"/></g></svg>',
+      `overflow:visible;left:${cx}px;top:${cy}px;width:${s * .62}px;height:${s * .62}px;transform-origin:0 0;filter:drop-shadow(10px 14px 8px #0009)`);
+    an(dart, [{ transform: `translate(${W * .7}px,${H * .75}px) scale(3.2)` }, { transform: 'none' }], 300, DART_HIT - 300, 'cubic-bezier(.5,0,.9,.6)');
+    setTimeout(() => {
+      if (!o.isConnected) return;
+      navigator.vibrate?.([60, 40, 160]);
+      if (!calm) {
+        for (let i = 0; i < 130; i++) { const a = Math.random() * 6.283, v = 700 * (.25 + Math.random() * .75); ps.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, life: 1, d: .7 + Math.random() * .9, s: 1.5 + Math.random() * 3, c: COL[i % COL.length] }); }
+        document.querySelector('main').animate([0, 1, -1, .7, -.6, .3, 0].map(k => ({ transform: `translate(${k * 9}px,${-k * 5}px)` })), 380);
+        board.animate([{ transform: 'none' }, { transform: 'scale(.94) rotate(-2deg)' }, { transform: 'scale(1.03) rotate(1.4deg)' }, { transform: 'none' }], 340);
+        dart.animate([0, 5, -4, 2.5, -1.4, 0].map(r => ({ transform: `rotate(${r}deg)` })), 460);
+        [[1.9, 0, '#ffd166'], [2.6, 110, '#ff4f8b']].forEach(([k, d, c]) => an(el('<i class="ring"></i>', `left:${cx - s * k / 2}px;top:${cy - s * k / 2}px;width:${s * k}px;height:${s * k}px;border-color:${c}`), [{ transform: 'scale(0)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], 900, d));
+      }
+      const word = el(`<b>${[...'BULLSEYE!'].map(c => `<span>${c}</span>`).join('')}</b>`, `top:${cy + s / 2 + 22}px;font-size:${fs}px`);
+      [...word.children].forEach((c, i) => an(c, [{ transform: 'translateY(60px) scale(.3)', opacity: 0 }, { transform: 'translateY(-10px) scale(1.12)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], 320, 60 + i * 38));
+      an(el(`<em>+${pts} points</em>`, `top:${cy + s / 2 + 26 + fs * 1.15}px;font-size:${fs * .46}px`), [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], 260, 460);
+    }, calm ? 0 : DART_HIT);
+    setTimeout(() => o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, fill: 'forwards' }), 2900);
+    setTimeout(() => { if (!o.isConnected) return; o.remove(); duckTo = 1; }, 3250);
+  }
   function confetti(n = 90) {
     const fx = $('fx');
     fx.hidePopover?.(); fx.showPopover?.(); // re-show = move above anything opened since
@@ -3301,7 +3420,17 @@
   });
 
   // back to the main menu; name + icon are kept for next time
+  // a tab left open since before a deploy: get the new version, only from the menu so it never cuts a game or a form
+  let serverVer = '';
+  const freshen = () => {
+    if (!serverVer || serverVer === document.querySelector('.ver').textContent || state || $('menu').classList.contains('hidden') || $('modal').open) return;
+    if (sessionStorage.freshened === serverVer) return; // once per version, never a loop
+    sessionStorage.freshened = serverVer;
+    location.reload();
+  };
   function goMenu(keepMusic) {
+    dartOff();
+    setTimeout(freshen); // after the caller decided what to show (the daily's results also pass through here)
     sessionStorage.removeItem('inDaily');
     requestAnimationFrame(fitPage);
     localStorage.session = JSON.stringify({ name: session()?.name, avatar: myAvatar });
@@ -3677,10 +3806,10 @@
     }).join('');
     // listen to a song in full: Spotify search, Apple Music by its iTunes id when we have it (same catalog), else search
     const listen = h => { const q = encodeURIComponent(`${h.artist} ${h.title}`);
-      return `<span class="listen"><a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="#1ed760" aria-hidden="true"><path d="M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm5 15.9a.7.7 0 0 1-.9.2c-2.6-1.6-5.9-2-9.7-1.1a.7.7 0 1 1-.3-1.3c4.2-1 7.8-.6 10.7 1.2.3.2.4.6.2 1Zm1.4-3a.9.9 0 0 1-1.2.3c-3-1.8-7.4-2.3-10.9-1.3a.9.9 0 1 1-.5-1.7c4-1.2 8.9-.6 12.3 1.5.4.3.5.8.3 1.2Zm.1-3.2C14.9 8.6 9 8.4 5.6 9.4a1 1 0 1 1-.6-2c3.9-1.2 10.4-1 14.5 1.5a1 1 0 0 1-1 1.8Z"/></svg>Spotify</a><a href="${h.id ? `https://music.apple.com/il/song/${h.id}` : `https://music.apple.com/il/search?term=${q}`}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="#fa2d48" aria-hidden="true"><path d="M17.5 2.2 9.3 3.9a1 1 0 0 0-.8 1V15a3.3 3.3 0 1 0 1.6 2.8V9l7.4-1.5v5.4a3.3 3.3 0 1 0 1.6 2.8V3.2a1 1 0 0 0-1.6-1Z"/></svg>Apple Music</a></span>`; };
+      return `<span class="listen"><a href="https://open.spotify.com/search/${q}" title="Spotify" aria-label="Spotify: ${esc(h.title)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="#1ed760" aria-hidden="true"><path d="M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm5 15.9a.7.7 0 0 1-.9.2c-2.6-1.6-5.9-2-9.7-1.1a.7.7 0 1 1-.3-1.3c4.2-1 7.8-.6 10.7 1.2.3.2.4.6.2 1Zm1.4-3a.9.9 0 0 1-1.2.3c-3-1.8-7.4-2.3-10.9-1.3a.9.9 0 1 1-.5-1.7c4-1.2 8.9-.6 12.3 1.5.4.3.5.8.3 1.2Zm.1-3.2C14.9 8.6 9 8.4 5.6 9.4a1 1 0 1 1-.6-2c3.9-1.2 10.4-1 14.5 1.5a1 1 0 0 1-1 1.8Z"/></svg></a><a href="${h.id ? `https://music.apple.com/il/song/${h.id}` : `https://music.apple.com/il/search?term=${q}`}" title="Apple Music" aria-label="Apple Music: ${esc(h.title)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="#fa2d48" aria-hidden="true"><path d="M17.5 2.2 9.3 3.9a1 1 0 0 0-.8 1V15a3.3 3.3 0 1 0 1.6 2.8V9l7.4-1.5v5.4a3.3 3.3 0 1 0 1.6 2.8V3.2a1 1 0 0 0-1.6-1Z"/></svg></a></span>`; };
     const songs = (d.history ?? []).map((h, i) => `<div class="dsong ${d.me?.marks?.[i]?.t ?? ''}"><span class="cv" style="${h.art ? `background-image:url('${esc(h.art)}')` : ''}"></span>
-      <span class="tt"><b dir="auto">${esc(h.title)}</b><small dir="auto">${esc(h.artist)}</small></span>
-      <span class="yy"><b>${h.year}</b>${h.guess == null ? 'no guess' : `you said ${h.guess}${h.dd ? ' · 2×' : ''}`} · ${sgn(h.pts)}</span>${listen(h)}</div>`).join('');
+      <span class="tt"><b dir="auto">${esc(h.title)}</b><small dir="auto">${esc(h.artist)}</small></span>${listen(h)}
+      <span class="yy"><b>${h.year}</b>${h.guess == null ? 'no guess' : `you <i>said </i>${h.guess}${h.dd ? ' · 2×' : ''}`} · ${sgn(h.pts)}</span></div>`).join('');
     $('dres').innerHTML = look ? `<div class="dtrophy">${icon('trophy')}</div><p class="dhead">Daily challenge</p><p class="dlook">Today's leaderboard</p>
       <p class="drank">${d.players ? `<b>${d.players}</b> ${d.players === 1 ? 'player has' : 'players have'} finished` : `Nobody has finished yet today.${d.state === 'new' ? ' <b>Be the first!</b>' : ''}`}</p>
       ${rows ? `<div class="dboard">${rows}</div>` : ''}
@@ -3690,8 +3819,8 @@
       : `<p class="dhead">${finale ? 'Challenge complete' : 'Daily challenge'}</p><div class="dscore">${finale ? 0 : d.me.points}<small>points</small></div>
       <p class="drank">${d.rank === 1 ? icon('trophy') + ' ' : ''}<b>#${d.rank}</b> of ${d.players} today</p>
       <div class="dboard">${rows}</div>
-      <details class="dmine"><summary>Your ${d.songs} songs</summary>${songs}</details>
       <button class="btn" id="dShare">Share my score</button>
+      <details class="dmine" open><summary>Your ${d.songs} songs</summary>${songs}</details>
       <p class="dnext" id="dNext"></p>
       <button class="back" id="dBack">${icon('arrowL')}Main menu</button>`;
     $('dres').classList.remove('hidden');
