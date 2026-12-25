@@ -604,7 +604,8 @@ try {
   await dpost('start', { id: 'anna1', name: 'Anna' }, '2031-01-01');
   const day3 = JSON.parse(readFileSync(join(dataDir, 'daily', '2031-01-01.json'), 'utf8'));
   assert.ok(day3.songs.length === 10 && day3.songs.every(s => left.has(s.title.toLowerCase())), 'a song from any earlier daily never comes back while others are left');
-  srv5.kill();
+  const gone = new Promise(r => srv5.once('exit', r));
+  srv5.kill(); await gone; // it saves on its way out: deleting its folder before it's gone fails now and then
   rmSync(dataDir, { recursive: true, force: true });
   }
 
