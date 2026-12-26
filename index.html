@@ -2975,6 +2975,7 @@
     el.innerHTML = `<div class="n"><i></i><div class="songno">${last ? `<b class="word">Last<br>song</b><small class="last">${round} of ${win}</small>`
       : `<small>Song</small><b>${round}</b><small>of ${win}</small>`}</div></div>`;
     el.showPopover?.();
+    cardUntil = Date.now() + ms + 300;
     el.querySelector('.songno').style.setProperty('--out', `${ms - 300}ms`);
     countT.push(setTimeout(() => el.hidePopover?.(), ms));
   };
@@ -3613,8 +3614,8 @@
   $('code').onkeydown = $('name').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); }; // braces: returning false here would swallow every keystroke
   $('startBtn').onclick = () => { pend($('startBtn')); send({ t: 'start' }); };
   $('readyBtn').onclick = () => { const r = !state.players[state.you]?.ready; pend($('readyBtn')); send({ t: 'ready', ready: r }); if (r) navigator.vibrate?.(40); };
-  let guessFrom = 0;
-  $('lockBtn').onclick = () => Date.now() - guessFrom < 1000 ? null : state.mode === 'years' ? ypick != null && (pend($('lockBtn')), sendAct({ t: 'year', year: ypick, dd: yDD }))
+  let guessFrom = 0, cardUntil = 0; // a press while the song card covers the screen was meant for the song before: ignored
+  $('lockBtn').onclick = () => Date.now() < Math.max(guessFrom + 1000, cardUntil) ? null : state.mode === 'years' ? ypick != null && (pend($('lockBtn')), sendAct({ t: 'year', year: ypick, dd: yDD }))
     : (pend($('lockBtn')), sendAct({ t: state.phase === 'guess' ? 'place' : 'steal', index: pick }));
   $('passBtn').onclick = () => { pend($('passBtn')); sendAct({ t: 'steal', index: null }); };
   // Steal it: show where to tap. The gaps on their timeline light up
@@ -3790,12 +3791,14 @@
     dailyScore(d);
     clearTimeout(dNextT);
     const nb = $('nextBtn'), reveal = state.phase === 'reveal', last = d.state === 'done';
+    if (reveal && nb.classList.contains('hidden')) nextFrom = Date.now();
     nb.classList.toggle('hidden', !reveal);
     nb.classList.toggle('cta', reveal);
     nb.textContent = last ? 'See the leaderboard' : `Next song · ${state.turn + 2} of ${d.songs}`;
     if (reveal) dNextT = setTimeout(() => last ? showDailyResults(dly) : dailyNext(), last ? 5000 : 7000); // the last answer, then the leaderboard by itself // like a party round: the next song comes by itself (or tap to go sooner)
   }
   // your total and a box per song; right after a song lands its points pop in ("+12") and its box fills
+  let nextFrom = 0; // when the Next song button appeared
   let dShown = null; // the score we last drew, so the pop plays once per song
   function dailyScore(d) {
     const marks = d.me.marks ?? [], n = d.songs, reveal = state.phase === 'reveal', fresh = reveal && dShown !== marks.length;
@@ -3818,7 +3821,8 @@
     if (!d || d.error) { $('status').textContent = "Can't reach the game. Trying again…"; dNextT = setTimeout(dailyNext, 2000); return; }
     applyDaily(d);
   }
-  $('nextBtn').onclick = () => dly?.state === 'done' ? showDailyResults(dly) : dailyNext();
+  // Next song sits where Lock in was: a second press on Lock in, or one while the dart covers the screen, mustn't skip ahead
+  $('nextBtn').onclick = () => Date.now() - nextFrom < 1000 || document.querySelector('.bfx') ? null : dly?.state === 'done' ? showDailyResults(dly) : dailyNext();
   // lock in (or out of time): the answer comes back with the guess. Ping, react and the rest have no one to go to
   async function dailySend(m, tries = 0) {
     if (m.t !== 'year' || state?.phase !== 'guess') return;
