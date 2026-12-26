@@ -732,6 +732,17 @@
   .dhead { font: 800 13px Inter, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: 8px 0 0; }
   .dscore { font: 800 64px/1 var(--display); letter-spacing: -.03em; margin-top: 6px; background: linear-gradient(135deg, var(--gold), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .dscore small { display: block; font: 700 13px Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); -webkit-text-fill-color: var(--dim); }
+  /* your own record: chips on the start screen, three numbers on the results */
+  #dRules .down { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 14px; }
+  #dRules .down span { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 99px; background: var(--glass); border: 1px solid var(--line); font-weight: 600; font-size: 14px; }
+  #dRules .down b { color: var(--gold); font-weight: 800; }
+  #dres .down { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; }
+  #dres .down div { padding: 10px 4px 9px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); font-size: 12px; font-weight: 700; line-height: 1.3; }
+  #dres .down b { display: block; font: 800 24px/1.15 var(--display); } #dres .down small { display: block; color: var(--dim); font-size: 11px; font-weight: 600; }
+  #dres .down.top div:first-child { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset, 0 8px 26px -12px var(--gold); } #dres .down.top div:first-child b { color: var(--gold); }
+  .dnew { font: 800 20px var(--display); color: var(--gold); margin: -6px 0 12px; }
+  #dres.finale .dnew { animation: dNew .6s 1.7s cubic-bezier(.2,1.6,.4,1) both; } @keyframes dNew { from { opacity: 0; transform: scale(.5); } }
+  @media (prefers-reduced-motion: reduce) { #dres.finale .dnew { animation: none; } }
   .drank { font: 700 16px Inter, sans-serif; margin: 10px 0 18px; } .drank b { color: var(--gold); }
   .dboard { display: flex; flex-direction: column; gap: 6px; text-align: left; }
   .drow { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); }
@@ -1606,7 +1617,7 @@
   let roomParam = new URLSearchParams(location.search).get('room')?.toUpperCase();
   const session = () => JSON.parse(localStorage.session ?? 'null');
   // your last name and icon stay for next time, even days later
-  const deviceId = localStorage.id ??= Math.random().toString(36).slice(2); // not crypto.randomUUID: missing on plain-http LAN
+  let deviceId = localStorage.id ??= Math.random().toString(36).slice(2); // not crypto.randomUUID: missing on plain-http LAN
   const FIG_IDS = Object.keys(FIGS);
   const remember = () => { const s = session() ?? {}; localStorage.session = JSON.stringify({ ...s, name: $('name').value.trim() || s.name, avatar: myAvatar }); }; // the name and icon you last picked, kept for next time
   let myAvatar = Object.hasOwn(FIGS, session()?.avatar ?? '') ? session().avatar : FIG_IDS[Math.random() * FIG_IDS.length | 0];
@@ -3495,7 +3506,7 @@
     if (!m) return intro();
     $('code').classList.toggle('hidden', m === 'host' || m === 'daily' || !!roomParam);
     $('dRules').classList.toggle('hidden', m !== 'daily');
-    if (m === 'daily') $('dRules').innerHTML = `<p class="kicker">How it works</p><ol>
+    if (m === 'daily') $('dRules').innerHTML = `${dOwn?.best ? `<div class="down"><span>${icon('crown')}Your best <b>${dOwn.best.points}</b></span>${dOwn.streak > 1 ? `<span>${icon('fire')}<b>${dOwn.streak}</b> days in a row</span>` : ''}</div>` : ''}<p class="kicker">How it works</p><ol>
       <li>${icon('note')}<span><b>10 songs</b>, the same ones for everyone today. One try a day, so make it count!</span></li>
       <li>${icon('vinyl')}<span><b>Swipe the ruler</b> to the year you think each song came out, and lock it in. 20s a song.</span></li>
       <li>${icon('crown')}<span><b>Spot on = 20 points.</b> Close still scores: 1 off 15, 2 off 13, 3 off 11… down to 1 point at 10 off.</span></li>
@@ -3674,12 +3685,15 @@
   // Solo Bullseye. The server hands out today's songs one at a time over plain HTTP and keeps the years to itself.
   // The game screen plays them from a stand-in game state with one player (you), so the ruler, the double down and
   // the reveal are the party game's own; the leaderboard lives on the menu screen
+  let dOwn = null; // your record on this device: { best: { points, date } before today, streak, played }
   let dly = null, dlyAt = 0, dlyBusy = false, dNextT, dClockT;
   async function dailyApi(path = '', body) {
     const r = await fetch(body ? `/api/daily${path}` : `/api/daily?id=${encodeURIComponent(deviceId)}`,
       body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: deviceId, ...body }) } : { cache: 'no-store' });
     const d = await r.json().catch(() => ({}));
     if (!r.ok && !d.error) d.error = 'Something went wrong. Try again';
+    if (d.id && d.id !== deviceId) deviceId = localStorage.id = d.id; // this browser forgot who you are; the server's cookie didn't
+    if (d.own) dOwn = d.own;
     return d;
   }
   // the menu card: hidden if the server has no daily, otherwise today's score once you've played
@@ -3696,6 +3710,7 @@
     dly = d;
     if (resume && d.state === 'play' && sessionStorage.inDaily && !state && !$('menu').classList.contains('hidden')) return applyDaily(d); // refreshed mid-challenge: straight back in (not when you'd left it for the menu)
     $('dailySub').innerHTML = d.state === 'done' ? `Today: <b>${d.me.points} pts</b> · #${d.rank} of ${d.players}`
+      : d.state === 'new' && d.own?.best ? `${d.own.streak > 1 ? `<b>${d.own.streak} days in a row</b> · beat` : 'Beat'} your best: <b>${d.own.best.points}</b>`
       : d.state === 'play' ? `You're on song ${Math.min(d.songs, d.me.n + 1)} of ${d.songs}. Tap to carry on` : `${d.songs} songs, the same for everyone today`;
   }
   // the card goes straight in (name first, or back to your song); today's board only once you're done
@@ -3786,6 +3801,17 @@
     if (!d || d.error) return tries < 4 ? setTimeout(() => dailySend(m, tries + 1), 1500) : dailyApi().then(applyDaily).catch(() => {});
     applyDaily(d);
   }
+  // under your score: your best ever on this device (or that you've just beaten it), days in a row, days played
+  const newBest = d => !!d.own?.best && d.me.points > d.own.best.points;
+  function ownBest(d) {
+    if (!d.own) return '';
+    const { best, streak, played } = d.own, top = newBest(d), day = s => new Date(`${s}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const note = top ? `was ${best.points}` : !best ? 'your first one!' : d.me.points === best.points ? 'matched it today!' : day(best.date);
+    return `${top ? `<p class="dnew">${icon('crown')} New personal best!</p>` : ''}<div class="down ${top ? 'top' : ''}">
+      <div><b>${best && !top ? best.points : d.me.points}</b>Personal best<small>${note}</small></div>
+      <div><b>${streak}</b>${streak === 1 ? 'Day' : 'Days'} in a row<small>${streak > 1 ? 'keep it going' : 'just started'}</small></div>
+      <div><b>${played}</b>${played === 1 ? 'Challenge' : 'Challenges'}<small>finished</small></div></div>`;
+  }
   // the end: your score, your place, today's leaderboard, your songs, and a score to send to friends
   let dMusicT;
   function showDailyResults(d) {
@@ -3818,6 +3844,7 @@
       <button class="back" id="dBack">${icon('arrowL')}Main menu</button>`
       : `<p class="dhead">${finale ? 'Challenge complete' : 'Daily challenge'}</p><div class="dscore">${finale ? 0 : d.me.points}<small>points</small></div>
       <p class="drank">${d.rank === 1 ? icon('trophy') + ' ' : ''}<b>#${d.rank}</b> of ${d.players} today</p>
+      ${ownBest(d)}
       <div class="dboard">${rows}</div>
       <button class="btn" id="dShare">Share my score</button>
       <details class="dmine" open><summary>Your ${d.songs} songs</summary>${songs}</details>
@@ -3829,6 +3856,7 @@
       const el = $('dres').querySelector('.dscore'), to = d.me.points, t0 = performance.now();
       const step = () => { const k = Math.min(1, (performance.now() - t0) / 1400); el.firstChild.textContent = Math.round(to * (1 - (1 - k) ** 3)); if (k < 1 && !$('dres').classList.contains('hidden')) requestAnimationFrame(step); };
       setTimeout(() => requestAnimationFrame(step), 350);
+      if (newBest(d)) setTimeout(() => { if (!$('dres').classList.contains('hidden')) confetti(140); }, 1750); // as the count lands
     }
     const until = Date.now() + d.nextIn;
     clearInterval(dClockT);

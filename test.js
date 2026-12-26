@@ -596,6 +596,16 @@ try {
   const day2 = JSON.parse((await import('node:fs')).readFileSync(join(dataDir, 'daily', '2030-01-02.json'), 'utf8'));
   assert.ok(!day2.songs.some(s => day1.songs.some(o => o.title === s.title && o.artist === s.artist)), "yesterday's songs aren't picked again");
   assert.equal(new Set(day2.songs.map(s => s.artist)).size, 10, 'one song per artist');
+  // your own record: best before today, days in a row, scored with today's points; the cookie brings back a lost id
+  const own = async (id, date, headers = {}) => { const r = await fetch(`${D}?id=${id}`, { headers: { 'x-daily-date': date, ...headers } }); return { cookie: r.headers.get('set-cookie'), ...(await r.json()) }; };
+  assert.deepEqual((await own('anna1', DAY)).own, { best: null, streak: 1, played: 1 }, 'a first day has no best before it');
+  const next = await own('ben22', '2030-01-02');
+  assert.deepEqual(next.own, { best: { date: DAY, points: 220 }, streak: 1, played: 1 }, 'the day after: yesterday is the best to beat, and the streak is alive');
+  assert.deepEqual((await own('ben22', '2030-01-03')).own, { best: { date: DAY, points: 220 }, streak: 0, played: 1 }, 'a missed day ends the streak, not the best');
+  assert.deepEqual((await own('nobody9', DAY)).own, { best: null, streak: 0, played: 0 });
+  assert.ok(/^nd_id=ben22;.*HttpOnly/.test(next.cookie) && !next.id, 'the id is kept in a cookie too');
+  const lost = await own('wiped77', '2030-01-02', { cookie: 'x=1; nd_id=ben22' });
+  assert.ok(lost.id === 'ben22' && lost.own.best.points === 220, 'a browser that lost its id gets it back from the cookie');
   // a daily never repeats a song, however long ago it was: all but 40 were used years back, so the day is made of those 40
   const everySong = ['songs.json', 'songs-he.json', 'songs-rock.json'].flatMap(f => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')));
   const left = new Map(); // 40 songs, all by different artists and by title too (a rock hit can be in two lists)

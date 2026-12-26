@@ -82,13 +82,38 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
     return day;
   }
 
+  // each player's own record: finished tries from the days before `date`, by device id. Read from the saved days once a day,
+  // and scored again from the guesses with today's points, so an old game counts the same as a new one
+  const ptsOf = (off, dd) => off == null ? 0 : off === 0 ? yearPoints(0) + (dd ? DD_WIN : BULL_BONUS) : dd ? -DD_LOSE : yearPoints(off);
+  let past = { date: '', by: new Map() };
+  function pastOf(date) {
+    if (past.date === date) return past.by;
+    flush(); // yesterday's last guesses may still be waiting to be written
+    const by = new Map();
+    for (const f of readdirSync(dir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f) && f < `${date}.json`).sort())
+      for (const [id, t] of Object.entries(read(f.slice(0, 10))?.tries ?? {})) if (t.done) {
+        if (!by.has(id)) by.set(id, []);
+        by.get(id).push({ date: f.slice(0, 10), points: t.guesses.reduce((n, g) => Math.max(0, n + ptsOf(g.off, g.dd)), 0) });
+      }
+    past = { date, by };
+    return by;
+  }
+  const dayBefore = date => new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10);
+  // best: before today (null on a first day). streak: days finished in a row, up to today, or yesterday while today is still open
+  function ownRecord(id, date, t) {
+    const mine = pastOf(date).get(id) ?? [], on = new Set(mine.map(p => p.date));
+    let streak = t?.done ? 1 : 0;
+    for (let d = dayBefore(date); on.has(d); d = dayBefore(d)) streak++;
+    return { best: mine.reduce((b, p) => !b || p.points > b.points ? p : b, null), streak, played: mine.length + (t?.done ? 1 : 0) };
+  }
+
   // a song that ran out of time counts as no guess (the double down isn't spent). Then the next one waits for "next"
   function settle(t, day, now = Date.now()) {
     if (t.shownAt && now > t.shownAt + GUESS_MS + GRACE_MS) record(t, day, null, false, GUESS_MS);
   }
   function record(t, day, year, dd, ms) {
     const song = day.songs[t.i], off = year == null ? null : Math.abs(year - song.year);
-    const pts = off == null ? 0 : off === 0 ? yearPoints(0) + (dd ? DD_WIN : BULL_BONUS) : dd ? -DD_LOSE : yearPoints(off);
+    const pts = ptsOf(off, dd);
     t.points = Math.max(0, t.points + pts); // like a party game: a lost double down can't take you below zero
     t.ms += ms;
     if (dd) t.dd--;
@@ -122,6 +147,8 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
     return { ...base, state: 'play', ...board(day, t), me: mine, song: t.shownAt ? songMsg(t, day) : null, last: t.i ? reveal(t, day, t.i - 1) : null };
   }
 
+  // the device id also lives in a cookie the server sets: Safari clears a page's own storage after a week away, not this
+  const cookieId = req => { const c = /(?:^|;\s*)nd_id=([a-z0-9]{4,40})(?:;|$)/i.exec(req.headers.cookie ?? ''); return c?.[1]; };
   const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
   const body = req => new Promise(res => {
     let s = '';
@@ -134,21 +161,23 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
   async function handle(req, res, url, ip) {
     if (!on) return json(res, 200, { on: false });
     const post = req.method === 'POST', m = post ? await body(req) : Object.fromEntries(url.searchParams);
-    const id = String(m.id ?? '');
+    const id = cookieId(req) ?? String(m.id ?? '');
     if (!ID.test(id)) return json(res, 400, { error: 'Bad device id' });
+    res.setHeader('set-cookie', `nd_id=${id}; Path=/api/daily; Max-Age=34560000; HttpOnly; SameSite=Lax${req.headers['cf-connecting-ip'] ? '; Secure' : ''}`); // 400 days, renewed on every visit
     const asked = testDates && req.headers['x-daily-date'];
     const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : dayOf(Date.now());
     let day;
     try { day = await dayFor(date); }
     catch { return json(res, 503, { error: "Today's songs aren't ready. Try again in a minute" }); }
     const t = day.tries[id];
+    const full = t => { const s = status(day, t); return { ...s, own: ownRecord(id, date, t), ...(id !== m.id && { id }) }; }; // id: the page lost its own, here it is back
     const action = url.pathname.slice('/api/daily'.length);
 
-    if (!post && action === '') return json(res, 200, status(day, t));
+    if (!post && action === '') return json(res, 200, full(t));
     if (!post) return json(res, 405, { error: 'POST only' });
 
     if (action === '/start') {
-      if (t) return json(res, 200, status(day, t)); // one try a day: a second start just carries on (or shows the result)
+      if (t) return json(res, 200, full(t)); // one try a day: a second start just carries on (or shows the result)
       const name = String(m.name ?? '').trim().slice(0, 20);
       if (!name) return json(res, 400, { error: 'Pick a name' });
       if (badName(name)) return json(res, 400, { error: 'Pick another name, this one goes on a public leaderboard' });
@@ -156,25 +185,25 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
       const avatar = AVATAR.test(m.avatar ?? '') ? m.avatar : null;
       const fresh = day.tries[id] = { name, avatar, ip, at: Date.now(), i: 0, shownAt: Date.now(), points: 0, ms: 0, dd: DOUBLE_DOWNS, guesses: [], done: 0 };
       saveSoon(day);
-      return json(res, 200, status(day, fresh));
+      return json(res, 200, full(fresh));
     }
     if (!t) return json(res, 409, { error: 'Start the challenge first' });
     settle(t, day);
 
     if (action === '/next') { // the next song starts now (and its clock with it)
       if (!t.done && !t.shownAt) { t.shownAt = Date.now(); saveSoon(day); }
-      return json(res, 200, status(day, t));
+      return json(res, 200, full(t));
     }
     if (action === '/guess') {
-      if (t.done || !t.shownAt) return json(res, 200, status(day, t)); // too late, already in, or out of time: here's where things stand
-      if (Date.now() - t.shownAt < EARLY_MS) return json(res, 200, status(day, t)); // a lock in before the song could be heard is a stray tap: ignore it
+      if (t.done || !t.shownAt) return json(res, 200, full(t)); // too late, already in, or out of time: here's where things stand
+      if (Date.now() - t.shownAt < EARLY_MS) return json(res, 200, full(t)); // a lock in before the song could be heard is a stray tap: ignore it
       const [lo, hi] = span;
       const year = m.year == null ? null : Math.max(lo, Math.min(hi, Math.round(+m.year) || lo));
       const dd = year != null && !!m.dd && t.dd > 0;
       const n = t.i;
       record(t, day, year, dd, Math.min(GUESS_MS, Date.now() - t.shownAt));
       saveSoon(day);
-      return json(res, 200, { ...status(day, t), last: reveal(t, day, n) });
+      return json(res, 200, { ...full(t), last: reveal(t, day, n) });
     }
     return json(res, 404, { error: 'Unknown' });
   }
