@@ -25,8 +25,8 @@ function msToNextDay(now = Date.now()) {
   while (hi - lo > 1000) { const mid = Math.floor((lo + hi) / 2); if (dayOf(mid) === today) lo = mid; else hi = mid; }
   return hi - now;
 }
-// how close a guess was, for the leaderboard strip and the share text: spot on, close, near, far (or no guess)
-const tier = off => off == null ? 'miss' : off === 0 ? 'bull' : off <= 3 ? 'close' : off <= 6 ? 'near' : 'far';
+// how a guess did, for the score boxes and the leaderboard strip: no points (too far off, no guess, a lost double down), else spot on, close, near or far
+const mark = g => g.pts <= 0 ? 'zero' : g.off === 0 ? 'bull' : g.off <= 3 ? 'close' : g.off <= 6 ? 'near' : 'far';
 
 export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN, DD_LOSE, DOUBLE_DOWNS, span, songKey, shuffle }) {
   const dir = join(process.env.DATA_DIR || fileURLToPath(new URL('./data', import.meta.url)), 'daily');
@@ -131,7 +131,7 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
   // finished tries, best first; a tie goes to whoever locked in faster overall
   const ranked = (day, me) => { const h = hidden(); return Object.values(day.tries).filter(t => t.done && (t === me || !h.has(t.name.toLowerCase()))).sort((a, b) => b.points - a.points || a.ms - b.ms || a.done - b.done); };
   function board(day, me) {
-    const all = ranked(day, me), row = (t, i) => ({ rank: i + 1, name: t.name, avatar: t.avatar, points: t.points, marks: t.guesses.map(g => tier(g.off)), me: t === me || undefined });
+    const all = ranked(day, me), row = (t, i) => ({ rank: i + 1, name: t.name, avatar: t.avatar, points: t.points, marks: t.guesses.map(mark), me: t === me || undefined });
     const rows = all.slice(0, BOARD).map(row);
     const mine = me ? all.indexOf(me) : -1;
     if (mine >= BOARD) rows.push(row(me, mine));
@@ -142,7 +142,7 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
     const base = { on: true, date: day.date, songs: SONGS, nextIn: msToNextDay(), span, guessMs: GUESS_MS, doubleDowns: DOUBLE_DOWNS };
     if (!t) return { ...base, state: 'new', ...board(day, null) }; // not played yet: the leaderboard is open to look at (no songs in it)
     settle(t, day);
-    const mine = { name: t.name, avatar: t.avatar, points: t.points, dd: t.dd, n: t.i, marks: t.guesses.map(g => ({ t: tier(g.off), pts: g.pts })) };
+    const mine = { name: t.name, avatar: t.avatar, points: t.points, dd: t.dd, n: t.i, marks: t.guesses.map(g => ({ t: mark(g), pts: g.pts })) };
     if (t.done) return { ...base, state: 'done', me: mine, ...board(day, t), history: t.guesses.map((g, n) => reveal(t, day, n)) };
     return { ...base, state: 'play', ...board(day, t), me: mine, song: t.shownAt ? songMsg(t, day) : null, last: t.i ? reveal(t, day, t.i - 1) : null };
   }

@@ -552,6 +552,7 @@ try {
     answers.push(ds.last.year);
   }
   assert.ok(ds.state === 'done' && ds.rank === 1 && ds.players === 1 && ds.history.length === 10 && ds.rows[0].marks.length === 10, 'Anna is done and first');
+  assert.ok(ds.me.marks.every((m, i) => (m.t === 'zero') === (m.pts <= 0) && m.t === ds.rows[0].marks[i]) && ds.me.marks[1].t === 'zero', 'no points is marked zero (red), whatever the reason');
   const annaPts = ds.me.points;
   const restart = await dpost('start', { id: 'anna1', name: 'Anna again' });
   assert.ok(restart.state === 'done' && restart.me.name === 'Anna' && restart.me.points === annaPts, 'one try a day: starting again just shows the result');
