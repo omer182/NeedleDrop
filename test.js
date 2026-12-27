@@ -544,6 +544,7 @@ try {
   await sleep(2900);
   ds = await dget('anna1');
   assert.ok(ds.song === null && ds.last.n === 1 && ds.last.guess === null && ds.last.pts === 0 && ds.me.dd === 2, 'out of time: no points, no double down spent');
+  assert.ok(ds.preload && !('preload' in again), 'between songs the phone can already load the next clip');
   answers.push(ds.last.year);
   assert.equal((await dpost('guess', { id: 'anna1', year: 1990 })).last.n, 1, 'a guess after the clock ran out changes nothing');
   for (let n = 2; n < 10; n++) {

@@ -144,7 +144,8 @@ export function createDaily({ pool, withPreview, yearPoints, BULL_BONUS, DD_WIN,
     settle(t, day);
     const mine = { name: t.name, avatar: t.avatar, points: t.points, dd: t.dd, n: t.i, marks: t.guesses.map(g => ({ t: mark(g), pts: g.pts })) };
     if (t.done) return { ...base, state: 'done', me: mine, ...board(day, t), history: t.guesses.map((g, n) => reveal(t, day, n)) };
-    return { ...base, state: 'play', ...board(day, t), me: mine, song: t.shownAt ? songMsg(t, day) : null, last: t.i ? reveal(t, day, t.i - 1) : null };
+    return { ...base, state: 'play', ...board(day, t), me: mine, song: t.shownAt ? songMsg(t, day) : null, last: t.i ? reveal(t, day, t.i - 1) : null,
+      preload: t.shownAt ? undefined : day.songs[t.i].preview }; // between songs: the next clip (just the sound), so it plays the moment its clock starts
   }
 
   // the device id also lives in a cookie the server sets: Safari clears a page's own storage after a week away, not this

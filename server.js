@@ -24,7 +24,8 @@ const yearPoints = off => off == null ? 0 : [20, 15, 13, 11, 9, 7, 5, 4, 3, 2, 1
 // Bullseye double down: bet that you'll nail the exact year. Spot on: +10 on top; anything else: -5. A couple per game
 const DOUBLE_DOWNS = 2, DD_WIN = 10, DD_LOSE = 0, BULL_BONUS = 0; // spot on is 20, doubled 30; a missed double down scores 0 (nothing is ever taken away); a missed double down scores -5
 const FINAL_REVEAL = 5500; // ms the last round's ruler shows before the winner screen
-const YEAR_REVEAL = +process.env.YEAR_REVEAL || 7000; // ms the Bullseye reveal (pins on the ruler, then the summary) stays up
+const YEAR_REVEAL = +process.env.YEAR_REVEAL || 5000; // ms the Bullseye reveal (pins on the ruler, then the points) stays up
+const DART_EXTRA = process.env.YEAR_REVEAL ? 0 : 1500; // and longer when someone was spot on: their dart covers part of it
 // which songs to deal: everything shuffled together, international hits (rock included), Israeli hits, or just rock
 const MUSIC = ['intl', 'he', 'rock']; // the song lists. A room plays one, several ('he,rock') or all of them ('mix')
 const MAX_PLAYERS = { timeline: 4, years: 8 }; // Timeline: everyone's timeline fits one TV screen. Bullseye only needs a row each
@@ -399,7 +400,7 @@ function resolveYears(room) {
     room.revealEnds = Date.now() + hold;
     room.timer = setTimeout(() => { if (room.phase === 'reveal' && room.run === run) { room.phase = 'over'; broadcast(room); } }, hold);
   } else {
-    const run = room.run, hold = YEAR_REVEAL;
+    const run = room.run, hold = YEAR_REVEAL + (guesses.some(g => g.off === 0) ? DART_EXTRA : 0);
     room.revealEnds = Date.now() + hold;
     room.timer = setTimeout(() => room.phase === 'reveal' && room.run === run && advance(room), hold);
     const pre = room.prefetch = { player: null, song: draw(room) };

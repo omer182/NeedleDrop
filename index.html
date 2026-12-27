@@ -2956,9 +2956,9 @@
         else if (mine && !mine.pts) setTimeout(() => { $('deck').classList.remove('shake'); $('deck').offsetWidth; $('deck').classList.add('shake'); }, 1100);
         // no round summary in Bullseye: the ruler stays up, the points count into the standings below, then the next song
         yCounted = false; drawYRows();
-        clearTimeout(yCountT); yCountT = setTimeout(countIn, mine?.off === 0 ? 4300 : missed ? 3600 : 2600); // after the pins and the real year (and the dart, on a bullseye or a lost double down)
+        clearTimeout(yCountT); yCountT = setTimeout(countIn, mine?.off === 0 ? 3700 : missed ? 3600 : 2600); // after the pins and the real year (and the dart, on a bullseye or a lost double down)
         clearTimeout(yOutT);
-        if (!result.final) yOutT = setTimeout(() => { if (state?.phase === 'reveal') { $('yrev').classList.add('out'); $('yp').classList.add('out'); fadeOut(900); } }, Math.max(1800, (state.revealAt ?? Date.now() + 7000) - Date.now()) - 900);
+        if (!result.final) yOutT = setTimeout(() => { if (state?.phase === 'reveal') { $('yrev').classList.add('out'); $('yp').classList.add('out'); fadeOut(900); } }, Math.max(1800, (state.revealAt ?? Date.now() + 5000) - Date.now()) - 900);
       }
     }
     if (revealed && !(entered && phase === 'reveal' && prev.phase === 'guess')) $('year').textContent = current.year; // a reload mid-reveal too; the live reveal counts up instead
@@ -2970,7 +2970,7 @@
   // end of a turn: the song, then who won the card, who stole it, and whose steals missed
   // game start: 3, 2, 1, Drop it! timed off the server's countdown so every screen shows the same number
   let countT = [];
-  const songCard = (round = state.round, ms = 1600) => {
+  const songCard = (round = state.round, ms = 1100) => {
     const { win } = state, last = round >= win, el = $('count');
     el.innerHTML = `<div class="n"><i></i><div class="songno">${last ? `<b class="word">Last<br>song</b><small class="last">${round} of ${win}</small>`
       : `<small>Song</small><b>${round}</b><small>of ${win}</small>`}</div></div>`;
@@ -3345,9 +3345,11 @@
       an(el(`<b class="t-neg">MISSED!</b>`, `top:${cy + s / 2 + 22}px;font-size:${fs}px`), [{ opacity: 0, transform: 'translateY(-30px)' }, { opacity: 1, transform: 'translateY(6px)', offset: .7 }, { opacity: 1, transform: 'none' }], 300, 60);
       an(el(`<em>Double down lost · <span class="t-neg">0 points</span></em>`, `top:${cy + s / 2 + 26 + fs * 1.15}px;font-size:${Math.min(fs * .46, W * .046)}px;padding:0 14px`), [{ opacity: 0 }, { opacity: 1 }], 260, 260);
     }
-    const end = bull ? 2900 : 2250;
+    setTimeout(() => (o.dataset.seen = 1), DART_HIT + 500); // long enough to see it: from here Next song works, and cuts it short
+    const end = bull ? 2300 : 2250;
     setTimeout(() => o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, fill: 'forwards' }), end);
-    setTimeout(() => { if (!o.isConnected) return; o.remove(); duckTo = 1; }, end + 350);
+    setTimeout(() => o.remove(), end + 350);
+    setTimeout(() => (duckTo = 1), bull ? 3250 : end + 350); // the song stays low until the applause is over
   }
   function confetti(n = 90) {
     const fx = $('fx');
@@ -3766,13 +3768,14 @@
     applyDaily(d);
   }
   // the server's view of my try -> the game screen: a song playing (guess) or the answer to the last one (reveal)
+  const dailyHold = l => l.off === 0 || l.dd ? 6500 : 5000; // ms an answer stays up before the next song comes by itself; longer when a dart covers part of it
   function dailyState(d) {
     const me = { name: d.me.name, avatar: d.me.avatar, score: d.me.points, dd: d.me.dd, online: true, acted: false, cards: [], tokens: 0 };
     const base = { daily: true, code: '', mode: 'years', span: d.span, win: d.songs, you: 0, players: [me], steals: [], tv: false,
       settings: { guess: d.guessMs / 1000 }, stealLeft: 0, revealLeft: 0, startLeft: 0, suspenseLeft: 0 };
     if (d.song) return { ...base, phase: 'guess', turn: d.song.n, current: { preview: d.song.preview }, placeLeft: d.song.left, result: null };
     const l = d.last;
-    return { ...base, phase: 'reveal', turn: l.n, placeLeft: 0, revealAt: Date.now() + 7000,
+    return { ...base, phase: 'reveal', turn: l.n, placeLeft: 0, revealAt: Date.now() + dailyHold(l),
       current: { preview: l.preview, year: l.year, title: l.title, artist: l.artist, art: l.art },
       result: { mode: 'years', year: l.year, crowd: l.crowd, final: d.state === 'done', guesses: [{ name: me.name, year: l.guess, off: l.off, pts: l.pts, dd: l.dd }] } };
   }
@@ -3789,13 +3792,14 @@
     placeDeadline = Date.now() + (state.placeLeft ?? 0); stealDeadline = Date.now();
     render();
     dailyScore(d);
+    if (d.preload) preload(d.preload);
     clearTimeout(dNextT);
     const nb = $('nextBtn'), reveal = state.phase === 'reveal', last = d.state === 'done';
     if (reveal && nb.classList.contains('hidden')) nextFrom = Date.now();
     nb.classList.toggle('hidden', !reveal);
     nb.classList.toggle('cta', reveal);
     nb.textContent = last ? 'See the leaderboard' : `Next song · ${state.turn + 2} of ${d.songs}`;
-    if (reveal) dNextT = setTimeout(() => last ? showDailyResults(dly) : dailyNext(), last ? 5000 : 7000); // the last answer, then the leaderboard by itself // like a party round: the next song comes by itself (or tap to go sooner)
+    if (reveal) dNextT = setTimeout(() => last ? showDailyResults(dly) : dailyNext(), last ? 5000 : dailyHold(d.last)); // the last answer, then the leaderboard by itself // like a party round: the next song comes by itself (or tap to go sooner)
   }
   // your total and a box per song; right after a song lands its points pop in ("+12") and its box fills
   let nextFrom = 0; // when the Next song button appeared
@@ -3821,8 +3825,8 @@
     if (!d || d.error) { $('status').textContent = "Can't reach the game. Trying again…"; dNextT = setTimeout(dailyNext, 2000); return; }
     applyDaily(d);
   }
-  // Next song sits where Lock in was: a second press on Lock in, or one while the dart covers the screen, mustn't skip ahead
-  $('nextBtn').onclick = () => Date.now() - nextFrom < 1000 || document.querySelector('.bfx') ? null : dly?.state === 'done' ? showDailyResults(dly) : dailyNext();
+  // Next song sits where Lock in was: a second press on Lock in, or one before the dart has landed, mustn't skip ahead
+  $('nextBtn').onclick = () => Date.now() - nextFrom < 1000 || document.querySelector('.bfx:not([data-seen])') ? null : dly?.state === 'done' ? showDailyResults(dly) : dailyNext();
   // lock in (or out of time): the answer comes back with the guess. Ping, react and the rest have no one to go to
   async function dailySend(m, tries = 0) {
     if (m.t !== 'year' || state?.phase !== 'guess') return;
