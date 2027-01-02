@@ -2,7 +2,7 @@ FROM node:24-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js daily.js names.js hide.js index.html drumroll.mp3 og.jpg songs.json songs-he.json songs-rock.json previews.json ./
+COPY server.js daily.js rules.js names.js hide.js index.html drumroll.mp3 og.jpg songs.json songs-he.json songs-rock.json previews.json ./
 COPY fonts ./fonts
 ARG GIT_SHA=
 # the daily challenge keeps its days in /data (mount a folder there so they outlive the container)
