@@ -44,6 +44,58 @@ function player2(port) {
   return { ws, until, send, open };
 }
 
+// a phone that goes offline during a game keeps its seat and points, nobody waits for it, and it can come back.
+// Takes a while (the server looks for absent players every 5s), so it runs next to the other tests
+async function awayTest() {
+  const port = PORT + 20, kid = await serve({ PORT: port, COUNTDOWN: 0, FIRST: 0, KICK_AFTER: 1000, YEAR_REVEAL: 300, REVEAL: 300 });
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function room(mode) {
+    const ps = [player2(port), player2(port), player2(port)];
+    await Promise.all(ps.map(p => p.open));
+    ps[0].send({ t: 'join', name: 'A0', id: `${mode}0`, settings: { mode } });
+    const { code } = await ps[0].until(m => m.code);
+    ps.slice(1).forEach((p, i) => p.send({ t: 'join', name: `A${i + 1}`, room: code, id: `${mode}${i + 1}` }));
+    await readyUp(ps[0], ps[1], ps[2]);
+    return { ps, code, back: async i => { const p = player2(port); await p.open; p.send({ t: 'join', name: `A${i}`, room: code, id: `${mode}${i}` }); return p; } };
+  }
+  async function bullseye() {
+    const { ps: [h, g, off], back } = await room('years');
+    h.send({ t: 'start' });
+    for (const r of [1, 2]) { // A2 plays the first song, then drops
+      await h.until(m => m.phase === 'guess' && m.round === r);
+      if (r === 2) off.ws.close();
+      const rev = h.until(m => m.phase === 'reveal' && m.round === r);
+      for (const p of r === 1 ? [h, g, off] : [h, g]) p.send({ t: 'year', year: 1990 });
+      var points = (await rev).players[2].score; // the second reveal comes without A2: nobody waits for an offline phone
+    }
+    await wait(7000); // far longer than KICK_AFTER, and past the server's next look
+    const p = await back(2), m = await p.until(m => m.players || m.closed || m.error);
+    assert.ok(m.players, `an offline player can come back to a running game (got ${JSON.stringify(m)})`);
+    assert.deepEqual([m.players.length, m.you, m.players[2].score], [3, 2, points], 'same seat, same points');
+  }
+  async function timeline() {
+    const { ps: [h, off, g] } = await room('timeline');
+    h.send({ t: 'start' });
+    await h.until(m => m.phase === 'guess' && m.turn === 0);
+    off.ws.close();
+    const next = g.until(m => m.phase === 'guess' && m.turn !== 0);
+    h.send({ t: 'place', index: 0 });
+    await g.until(m => m.phase === 'steal');
+    g.send({ t: 'pass' });
+    const m = await next;
+    assert.deepEqual([m.turn, m.players.length], [2, 3], "an offline player's turn is skipped, their seat stays");
+  }
+  async function lobby() {
+    const { ps: [h, off] } = await room('years');
+    const gone = h.until(m => m.gone);
+    off.ws.close();
+    assert.equal((await gone).gone.name, 'A1', 'in the lobby, offline too long still means out');
+  }
+  try { await Promise.all([bullseye(), timeline(), lobby()]); } finally { kid.kill(); }
+}
+
+const away = awayTest();
+away.catch(() => {}); // reported where it's awaited, at the end
 try {
   const a = player(), b = player();
   await Promise.all([a.open, b.open]);
@@ -638,6 +690,7 @@ try {
   const qr = await fetch(`http://localhost:${PORT}/qr?u=${encodeURIComponent('https://x.test/?room=ABCD')}`);
   assert.match(await qr.text(), /^<svg/);
 
+  await away;
   console.log('ok', { song: r.current, correct: r.result.ok });
 } catch (e) {
   console.error(e);

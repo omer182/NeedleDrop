@@ -101,7 +101,7 @@ Self-hosted on the homeserver at **https://needledrop.omersher.com**. Open to ev
 - **Version in the corner:** the menu and lobby show the version and build commit at the bottom left.
 - **Pixel-art musician avatars**, live reactions that fly across every screen (on the end screen too), a whose-turn popup and a winner celebration with a vote for another round.
 - **Fits the screen:** on a phone the record, your timeline and everyone else's fit on one screen; on a desktop browser it spreads out into two big columns.
-- **Reconnects by itself:** a heartbeat keeps sockets alive, and a phone that sleeps or switches Wi-Fi rejoins its seat as soon as it wakes. A player who stays offline for 20 seconds is removed when the round ends (never mid-turn), and everyone sees a short notice. If the host drops, the next player becomes host.
+- **Reconnects by itself:** a heartbeat keeps sockets alive, and a phone that sleeps or switches Wi-Fi rejoins its seat as soon as it wakes. A dead connection is noticed within about 5 seconds during a game, and the screen stays on while you're in a room (where the phone allows it). A player who goes offline during a game keeps their seat and points and can come back any time; the others don't wait for them. In the lobby or on the winner screen, 20 seconds offline takes them out of the room, and everyone sees a short notice. If the room closed while a phone was away, the phone says so and goes back to the menu. If the host drops, the next player becomes host.
 
 ## Requirements
 
@@ -199,7 +199,7 @@ Put it behind HTTPS (see [Requirements](#requirements)). Any reverse proxy works
 | `STATS_URL` | unset | Where to send anonymous game counts for the homeserver stats page (`http://hs-stats:8081/event`): rooms opened, joins with the icon picked, games started (list, phone or TV), each Bullseye round's song and how far off the guesses were, and emojis. No names, no addresses. Unset: nothing is sent |
 | `DAILY_PER_IP` | `3` | Daily challenge: tries one address may start per day |
 | `DAILY_EARLY_MS` | `800` | Daily challenge: a lock in this soon after a song starts is ignored as a stray tap |
-| `KICK_AFTER` | `20000` | Milliseconds a player may stay offline before they're removed from the room (only while someone else is still connected) |
+| `KICK_AFTER` | `20000` | Milliseconds a player may stay offline before they're removed from the lobby or the winner screen (never during a game, and only while someone else is still connected) |
 
 Rooms live in memory, so restarting the server ends any games in progress (the daily challenge is on disk and carries on). Rooms nobody has been connected to for 30 minutes are cleared.
 

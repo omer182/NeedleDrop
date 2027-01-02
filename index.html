@@ -1971,14 +1971,15 @@
     setTimeout(hint, 2500);
   }
 
-  let lastMsg = 0;
+  let lastMsg = 0, tries = 0; // tries: reconnects in a row without a word from the server
+  let rejoining = false; // asked for our seat back while a game is on screen: an error now means we're not in it anymore
   let noRoom = null; // a room the server said doesn't exist (it closed while this phone slept): don't ask for it again on every reconnect
   function connect() {
     ws = new WebSocket(location.origin.replace(/^http/, 'ws'));
     lastMsg = Date.now();
     ws.onopen = () => { // invite link + known name = straight in; otherwise rejoin after refresh / phone sleep
-      $('conn').classList.add('hidden');
       const queued = outbox; outbox = [];
+      rejoining = !!state && !state.daily;
       if (localStorage.tvRoom) send({ t: 'tv', room: localStorage.tvRoom, key: localStorage.tvKey }); // refreshed TV gets its room back
       else if (!state?.daily) {
         const s = session();
@@ -1988,7 +1989,8 @@
       queued.forEach(send); // whatever was tapped while we were offline (e.g. Host / TV mode)
     };
     ws.onmessage = e => {
-      lastMsg = Date.now();
+      lastMsg = Date.now(); tries = 0;
+      $('conn').classList.add('hidden'); // hearing from the server is what counts, not just an open socket
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
       if (m.pong) return;
@@ -1998,7 +2000,7 @@
       if (m.react) return flyReact(m.react);
       if (m.nudge) return nudged(m.nudge);
       if (m.taken) { takenIcons = new Set(m.taken); checking(false); if (!state) drawAvatars(); if (roomParam && m.room === null && !m.locked && !m.error) deadInvite(); if (!m.error) return; }
-      if (m.phase) unpend();
+      if (m.phase) { unpend(); rejoining = false; }
       if (m.preload) { if (tvMode || !state?.tv) preload(m.preload); return; } // next song: only screens that play music
       if (m.peek) { // the active phone moved: show the same gap and scroll position on the TV
         if (tvMode && state?.phase === 'guess' && m.peek.turn === state.turn) { peek = m.peek; render(); mirrorScroll(); }
@@ -2010,6 +2012,7 @@
         const s = session();
         if (s?.room?.toUpperCase() === dead) localStorage.session = JSON.stringify({ name: s.name, avatar: s.avatar });
       }
+      if (m.error && rejoining && state) { rejoining = false; return goodbye(dead ? { by: 'Nobody' } : { lost: m.error }); } // don't leave them on a game that isn't there
       $('err').textContent = m.error ?? '';
       if (dead && dead === roomParam) deadInvite();
       if (m.error || m.closed) busy(null);
@@ -2061,14 +2064,27 @@
       }
       render();
   }
-  // heartbeat: ping every 10s. 25s of silence means the socket died quietly (phone slept, wifi hopped): drop it and reconnect.
-  const reconnect = () => { ws.onclose = null; try { ws.close(); } catch {} if (state && !state.daily) $('conn').classList.remove('hidden'); connect(); };
+  // heartbeat: ping every 2s in a game (4s otherwise). 5s of silence (10s) means the socket died quietly (phone slept, wifi
+  // hopped): drop it and reconnect. An attempt that hangs is given up after 4s, a bit later each time for slow networks
+  const reconnect = () => { tries++; ws.onclose = ws.onmessage = null; try { ws.close(); } catch {} if (state && !state.daily) $('conn').classList.remove('hidden'); connect(); };
   let lastPing = 0;
   const inGame = () => !!state && !state.daily && !['lobby', 'over'].includes(state.phase);
+  const quiet = () => ws.readyState === 0 ? Math.min(4000 + 2000 * Math.max(0, tries - 1), 10000) : inGame() ? 5000 : 10000;
   setInterval(() => {
-    if (ws.readyState === 1 && Date.now() - lastPing >= (inGame() ? 4000 : 10000)) { lastPing = Date.now(); send({ t: 'ping' }); }
-    if (Date.now() - lastMsg > (inGame() ? 9000 : 25000)) reconnect();
+    keepAwake();
+    if (ws.readyState === 1 && Date.now() - lastPing >= (inGame() ? 2000 : 4000)) { lastPing = Date.now(); ws.send('{"t":"ping"}'); }
+    if (Date.now() - lastMsg > quiet()) reconnect();
   }, 1000);
+  // a phone that locks itself mid-song drops out of the game: keep the screen on while in a room or the daily
+  // challenge. Not every phone can (or wants to, in low power mode); the system lets go of it when the page is hidden
+  let awake = null, askingAwake = false;
+  async function keepAwake() {
+    if (!state) { awake?.release().catch(() => {}); awake = null; return; }
+    if (askingAwake || (awake && !awake.released) || document.hidden || !navigator.wakeLock) return;
+    askingAwake = true;
+    try { awake = await navigator.wakeLock.request('screen'); } catch {}
+    askingAwake = false;
+  }
   // a lock-in or steal must not get lost on a socket that died quietly (phone radio asleep, wifi hop): if the
   // a quick action (Ready, Start, Lock in…): a spinner on that button until the room's next update, so a slow network doesn't look frozen
   let pendT = 0;
@@ -2083,17 +2099,23 @@
     clearTimeout(actT);
     actT = setTimeout(() => { if (lastMsg < at) { outbox = [m]; reconnect(); } }, 2000);
   };
-  // back from the lock screen / another app: an iPhone socket can look open but be dead, so if we haven't heard from
-  // the server lately, start a fresh one right away instead of waiting for the heartbeat
+  // back from the lock screen / another app / another network: an iPhone socket can look open but be dead. Not heard from
+  // the server lately: start a fresh one right away. Otherwise ask, and do the same if it doesn't answer within 1.5s
+  const probe = () => {
+    if (ws.readyState === 0) return; // already connecting
+    if (ws.readyState > 1 || Date.now() - lastMsg > quiet()) return reconnect();
+    const at = Date.now(), sock = ws;
+    ws.send('{"t":"ping"}');
+    setTimeout(() => ws === sock && ws.readyState === 1 && lastMsg < at && reconnect(), 1500);
+  };
   const wake = () => {
     if (document.visibilityState !== 'visible') return;
     if (state?.daily) dailyApi().then(d => state?.daily && !d.error && applyDaily(d)).catch(() => {}); // the clock ran on while the phone slept
-    if (ws.readyState > 1 || Date.now() - lastMsg > 12000) reconnect();
-    else if (ws.readyState === 1) send({ t: 'ping' });
+    probe();
   };
   document.addEventListener('visibilitychange', wake);
   addEventListener('pageshow', wake);
-  addEventListener('online', () => ws.readyState !== 1 && reconnect());
+  addEventListener('online', probe);
 
   const played = () => state.final ?? state.players.filter(p => !p.late); // the finished game's result, frozen by the server (leavers stay in it, newcomers aren't)
   const winners = () => { const best = Math.max(...played().map(p => p.score)); return played().filter(p => p.score === best); };
@@ -2639,11 +2661,12 @@
   let byeT;
   function goodbye(c) {
     if (byeT) return;
+    clearTimeout(suspenseT); suspenseT = held = null; // a drumroll's held-back answer must not bring the game back
     const el = $('bye');
-    const text = c.host ? 'The host removed you from this room.' : c.kicked ? 'You were offline too long, so you were taken out of the game.'
+    const text = c.lost ? esc(c.lost) : c.host ? 'The host removed you from this room.' : c.kicked ? 'You were offline too long, so you were taken out of the game.'
       : c.tv ? 'The TV closed the room.' : c.by === 'Nobody' ? 'The room closed.' : `${esc(c.by)} (the host) ended the game.`;
     el.innerHTML = `<div class="card">${c.avatar ? `<img class="fig" src="${sprite(c.avatar)}" alt="">` : icon('vinyl', 'big')}
-      <h3>${c.host ? 'You were removed' : c.kicked ? 'You got disconnected' : "The party's over"}</h3><p>${text}</p><small>Heading back to the menu<i>.</i><i>.</i><i>.</i></small></div>`;
+      <h3>${c.lost ? "Couldn't get back in" : c.host ? 'You were removed' : c.kicked ? 'You got disconnected' : "The party's over"}</h3><p>${text}</p><small>Heading back to the menu<i>.</i><i>.</i><i>.</i></small></div>`;
     el.classList.remove('out');
     el.showPopover?.();
     if (!audio.paused) fadeOut(1600);
