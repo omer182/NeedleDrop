@@ -359,7 +359,7 @@ function resolve(room) {
     room.revealEnds = Date.now() + hold;
     room.timer = setTimeout(() => room.phase === 'reveal' && room.run === run && advance(room), hold);
     // look up the next player's song while the summary shows, so it starts the moment the summary ends
-    const next = room.players[(room.turn + 1) % room.players.length];
+    const next = room.players[nextTurn(room)];
     const pre = room.prefetch = { player: next, song: draw(room, new Set(next.cards.map(c => c.year))) };
     // screens download the next clip while the summary shows, so it starts the moment its turn does
     pre.song.then(song => {
@@ -413,13 +413,15 @@ function resolveYears(room) {
   broadcast(room);
 }
 
+// whose turn is next: a phone that's offline keeps its seat, but nobody waits for it. (Everyone offline: just the next one)
+function nextTurn(room) {
+  const n = room.players.length;
+  for (let i = 1; i <= n; i++) if (online(room.players[(room.turn + i) % n])) return (room.turn + i) % n;
+  return (room.turn + 1) % n;
+}
+
 function advance(room) {
-  // the round is over: now take out whoever has been gone too long (never in the middle of a turn)
-  for (const p of room.players.filter(p => p.drop && !online(p))) {
-    removePlayer(room, p, true);
-    if (room.phase !== 'reveal') return; // closed, or too few left: back to the lobby
-  }
-  room.turn = (room.turn + 1) % room.players.length;
+  room.turn = nextTurn(room);
   nextSong(room);
 }
 
@@ -501,20 +503,19 @@ setInterval(() => {
 }, 15000);
 
 // housekeeping every 5s:
-// - a player has been offline for 20s (phone died, walked off) while someone else is still here: they're out.
-//   Never mid-turn: in a game they're flagged and removed when the round ends (see advance); in the lobby or on
-//   the winner screen right away. If everyone dropped (wifi blip, server restart) nobody is removed: they'll be back.
+// - a player has been offline for 20s (phone died, walked off) while someone else is still here: they're out, but only
+//   in the lobby or on the winner screen. During a game they keep their seat and points and can come back any time; the
+//   others don't wait for them. If everyone dropped (wifi blip) nobody is removed: they'll be back.
 // - nobody has been connected to a room for 30 minutes: forget it
 const KICK_AFTER = +process.env.KICK_AFTER || 20000, FORGET_AFTER = 30 * 60000;
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
     for (const p of [...room.players]) {
-      if (online(p)) { p.offSince = null; p.drop = false; continue; }
+      if (online(p)) { p.offSince = null; continue; }
       p.offSince ??= now;
       const others = room.players.some(q => q !== p && online(q)) || [...(room.screens ?? [])].some(s => s.readyState === 1);
-      p.drop = others && now - p.offSince > KICK_AFTER;
-      if (p.drop && (room.phase === 'lobby' || room.phase === 'over') && rooms.has(room.code)) removePlayer(room, p, true);
+      if (others && now - p.offSince > KICK_AFTER && (room.phase === 'lobby' || room.phase === 'over') && rooms.has(room.code)) removePlayer(room, p, true);
     }
     if (!rooms.has(room.code)) continue;
     const anyone = room.players.some(online) || [...(room.screens ?? [])].some(s => s.readyState === 1);
@@ -624,7 +625,7 @@ wss.on('connection', (ws, req) => {
       }
       if (p) Object.assign(p, { ws, id, avatar, ip });
       else if ((id && r.banned?.has(id)) || r.bannedIps?.has(ip)) return ws.send(JSON.stringify({ closed: { kicked: true, host: true } })); // the host removed them
-      else if (r.kicked?.has(id) && r.phase !== 'lobby') return ws.send(JSON.stringify({ closed: { kicked: true } }));
+      else if (r.kicked?.has(id) && r.phase !== 'lobby' && r.phase !== 'over') return ws.send(JSON.stringify({ closed: { kicked: true } }));
       else if (r.phase !== 'lobby' && r.phase !== 'over') return err('Game already started');
       else if (r.players.length >= MAX_PLAYERS[r.settings.mode]) return err(`Room ${r.code} is full (${MAX_PLAYERS[r.settings.mode]} players max)`);
       // after a game (winner screen up) a newcomer waits in the lobby for the next one, out of the last game's standings
